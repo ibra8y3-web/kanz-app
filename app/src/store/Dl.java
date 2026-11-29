@@ -58,6 +58,7 @@ public class Dl extends BroadcastReceiver {
         if (st == DownloadManager.STATUS_SUCCESSFUL) {
           f = new File(job.getString("file")); String want = job.optString("sha");
           if (!want.isEmpty() && !sha(f).equalsIgnoreCase(want)) { f.delete(); throw new IOException("البصمة غير مطابقة، تم حذف الملف"); }
+          if (!want.isEmpty()) c.getSharedPreferences("s", 0).edit().putString("sha:" + job.optString("key"), want).apply();
           PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
           if (pi == null) { f.delete(); throw new IOException("الملف مش APK سليم"); }
           pkg = pi.packageName; f = f;

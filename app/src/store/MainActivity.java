@@ -787,7 +787,11 @@ public class MainActivity extends Activity {
     if (!canInstall()) return;
     String key = "gh:" + full; String url = a.optString("browser_download_url"), nm = a.optString("name"); String dg = a.isNull("digest") ? "" : a.optString("digest", "");
     List<String> urls = new ArrayList<>(); urls.add(url);
-    enqueue(key, full.substring(full.indexOf('/') + 1), "", true, urls, "gh_" + (full + "_" + nm).replaceAll("[^A-Za-z0-9._-]", "_"), dg.startsWith("sha256:") ? dg.substring(7) : "", sp.getBoolean("wifionly", false), false, a.optString("tag"));
+    String fn = "gh_" + (full + "_" + nm).replaceAll("[^A-Za-z0-9._-]", "_");
+    String sha2 = dg.startsWith("sha256:") ? dg.substring(7) : "";
+    boolean wifi2 = sp.getBoolean("wifionly", false);
+    if ((!wifi2 || !metered()) && LiteUI.startUpdate(this, key, full, full.substring(full.indexOf('/') + 1), sha2, fn, urls, false, a.optString("tag"))) return;
+    enqueue(key, full.substring(full.indexOf('/') + 1), "", true, urls, fn, sha2, wifi2, false, a.optString("tag"));
   }
 
   // ======== Kanz remote catalog (built by the crawler in the user's catalog repo) ========
@@ -952,6 +956,15 @@ public class MainActivity extends Activity {
     final boolean busy = downloading.contains(key); dlBar.setVisibility(busy ? View.VISIBLE : View.GONE); if (busy) { String m = dlMsg.get(key); dlText.setText(tr(m == null ? "" : m)); Integer p = dlProg.get(key); dlBar.setProgress(p == null ? 0 : p); }
     Rec r = recs.get(key);
     if (r != null && r.state == 3) { c.addView(pill("✅ مثبّت عندك", OK, OKBG), lp(-2, -2, 0, 6, 0, 4)); if (r.pkg != null) { final String pk = r.pkg; Button op = pbtn("فتح التطبيق", OK); op.setOnClickListener(v -> { Intent i = getPackageManager().getLaunchIntentForPackage(pk); if (i != null) startActivity(i); }); c.addView(op, lp(-1, 50, 0, 6, 0, 6)); } }
+    if (LiteUI.on(this) && nv > 0) {
+      final JSONArray v0b = vs.optJSONArray(0);
+      final String tag0 = v0b.optString(0), file0 = v0b.optString(2), sha0 = v0b.optString(4);
+      List<String> u0 = new ArrayList<>(); u0.add(v0b.optString(5));
+      Button bagb = obtn("🎒 ضيف أحدث نسخة لشنطة الأوفلاين");
+      bagb.setOnClickListener(v -> LiteUI.addToBag(this, key, id, a.optString("n"), sha0,
+          "gh_" + (id + "_" + file0).replaceAll("[^A-Za-z0-9._-]", "_"), u0, tag0));
+      c.addView(bagb, lp(-1, 44, 0, 8, 0, 0));
+    }
     TextView hh = tv("سجل النسخ (" + nv + ") — كل النسخ القديمة محفوظة", 15, PRIMARY, true); hh.setPadding(0, dp(14), 0, dp(4)); c.addView(hh);
     String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0].toLowerCase(Locale.ROOT) : "";
     for (int i = 0; vs != null && i < vs.length(); i++) {
@@ -1164,6 +1177,7 @@ public class MainActivity extends Activity {
       JSONObject job = new JSONObject(); job.put("key", key); job.put("name", name); job.put("gh", gh); job.put("urls", new JSONArray(urls)); job.put("ui", 0); job.put("sha", sha == null ? "" : sha);
       job.put("wifi", wifi); job.put("auto", auto); job.put("tag", tag == null ? "" : tag);
       job.put("file", new File(new File(getExternalFilesDir(null), "dl"), fileName).getPath());
+      if (sha != null && !sha.isEmpty()) sp.edit().putString("sha:" + key, sha).apply();
       Dl.start(this, job);
       Rec r = rec(key, name, gh ? "" : sub, gh); r.state = wifi ? 5 : 1; saveRecs();
       downloading.add(key); dlMsg.put(key, wifi ? "⏰ في انتظار الواي فاي…" : "بدأ التحميل…"); dlProg.put(key, 0);
@@ -1179,6 +1193,7 @@ public class MainActivity extends Activity {
     String file = a.apk, sha = a.sha;
     if (topVc(a) > a.vc) { file = a.pk + "_" + topVc(a) + ".apk"; sha = ""; }
     List<String> urls = new ArrayList<>(); for (String m : BASES[a.repo]) urls.add(m + file);
+    if ((!wifi || !metered()) && LiteUI.startUpdate(this, a.pk, a.pk, a.name, sha, file.replace('/', '_'), urls, false, "")) return;
     enqueue(a.pk, a.name, a.sum, false, urls, file.replace('/', '_'), sha, wifi, false, "");
   }
 
@@ -1506,6 +1521,16 @@ public class MainActivity extends Activity {
 
   void extraButtons(LinearLayout c, final App a, boolean busy, boolean inst, boolean upd) {
     if (!busy && (!inst || upd) && a.ok) { Button w = obtn("⏰ نزّله لما أكون على واي فاي"); w.setOnClickListener(v -> startDownload(a, true)); c.addView(w, lp(-1, 44, 0, 8, 0, 0)); }
+    if (!busy && (!inst || upd) && a.ok && LiteUI.on(this)) {
+      String file = a.apk; String sha = a.sha;
+      if (topVc(a) > a.vc) { file = a.pk + "_" + topVc(a) + ".apk"; sha = ""; }
+      List<String> urls = new ArrayList<>(); for (String m : BASES[a.repo]) urls.add(m + file);
+      final String fs = sha, ff = file.replace('/', '_'); final List<String> fu = urls;
+      if (inst && upd) { TextView t = tv("⚡ التحديث الخفيف: هينزّل الفرق بس بين النسخة اللي عندك والجديدة", 12, OK, false); t.setPadding(dp(4), dp(4), 0, 0); c.addView(t); }
+      Button bag = obtn("🎒 ضيفه لشنطة الأوفلاين");
+      bag.setOnClickListener(v -> LiteUI.addToBag(this, a.pk, a.pk, a.name, fs, ff, fu, ""));
+      c.addView(bag, lp(-1, 44, 0, 8, 0, 0));
+    }
     if (a.repo <= 1) { Button v = obtn("📜 الإصدارات السابقة (تثبيت نسخة قديمة)"); v.setOnClickListener(x -> versionsPage(a)); c.addView(v, lp(-1, 44, 0, 8, 0, 0)); }
     if (a.repo == 0) shotsBlock(c, a);
     Button cm = obtn("⚖ قارن مع تطبيق آخر"); cm.setOnClickListener(x -> pickApp("اختار تطبيق للمقارنة", o -> push(comparePage(a, o)))); c.addView(cm, lp(-1, 44, 0, 8, 0, 0));
@@ -1562,7 +1587,11 @@ public class MainActivity extends Activity {
       sp.getBoolean("wifionly", false) ? "⬇ التنزيل: واي فاي فقط" : "⬇ التنزيل: أي شبكة",
       sp.getBoolean("autoupd", true) ? "🔔 التحديث التلقائي على الواي فاي: مفعّل" : "🔔 التحديث التلقائي على الواي فاي: متوقف",
       "📚 قوائم مختارة وبدائل", "⚖ مقارنة تطبيقين", "💾 نسخة احتياطية لقائمة تطبيقاتي", "♻ استرجاع قائمة تطبيقات",
-      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث الكتالوج الآن", "🌐 موقع كنز", "عن كنز"};
+      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث الكتالوج الآن", "🌐 موقع كنز", "عن كنز",
+      sp.getBoolean("lite", true) ? "⚡ التحديث الخفيف: مفعّل (بينزّل الفرق بس)" : "⚡ التحديث الخفيف: متوقف",
+      "📶 المشاركة القريبة (نفس الواي فاي)",
+      "🎒 شنطة الأوفلاين (" + LiteUI.bag(this).size() + ")",
+      "💾 وفّرت بالخفيف: " + mb(sp.getLong("saved", 0))};
     new TB(this).setItems(items, (d, w) -> {
       switch (w) {
         case 0: { CharSequence[] ln = new CharSequence[LANGS.length]; for (int i = 0; i < ln.length; i++) ln[i] = LANGS[i][1];
@@ -1579,6 +1608,10 @@ public class MainActivity extends Activity {
         case 10: { File[] fs = new File(getExternalFilesDir(null), "dl").listFiles(); if (fs != null) for (File f : fs) f.delete(); for (Rec r : new ArrayList<>(recs.values())) if (r.state == 2 || r.state == 4) recs.remove(r.key); saveRecs(); show(); break; }
         case 11: syncRemote(true); break;
         case 12: try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(sp.getString("site", "https://ibra8y3-web.github.io/kanz-catalog/")))); } catch (Exception e) { } break;
+        case 14: { boolean on = !sp.getBoolean("lite", true); sp.edit().putBoolean("lite", on).apply(); mk(on ? "التحديث الخفيف اتفعّل" : "التحديث الخفيف اتوقف", Toast.LENGTH_SHORT).show(); break; }
+        case 15: push(LiteUI.nearbyPage(this)); break;
+        case 16: push(LiteUI.bagPage(this)); break;
+        case 17: mk("وفّرت " + mb(sp.getLong("saved", 0)) + " من غير ما تنزّل ملفات كاملة", Toast.LENGTH_LONG).show(); break;
         default: new TB(this).setTitle("كنز 4.0").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة الكتالوج؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة الكتالوج: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();
