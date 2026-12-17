@@ -276,11 +276,19 @@ public class MainActivity extends Activity {
     }).start();
   }
 
+  // The bundled catalog.tsv carries F-Droid's own 18 coarse categories as an index.
+  // The file is never edited: the index is translated here into the 50 sections at load time.
+  static final String[] OLD18 = {"ألعاب", "تواصل ومراسلة", "إنترنت ومتصفحات", "أمان وخصوصية", "صوت وفيديو وموسيقى", "صور وتصميم", "قراءة وكتابة", "تعليم وعلوم", "دين", "إنتاجية ومهام", "مال وتسوق", "صحة ورياضة", "خرائط وسفر", "أدوات النظام", "شبكات وملفات", "برمجة", "ذكاء اصطناعي", "أخرى"};
+  static final String[] OLD18_TO_NEW = {"ألعاب أخرى", "تواصل ومراسلة", "متصفحات", "أمان وخصوصية", "فيديو ومشاهدة", "صور وتصميم", "كتب وقراءة", "تعلم ولغات", "دين وعبادة", "مهام وإنتاجية", "متاجر وتسوق", "صحة ولياقة", "خرائط وملاحة", "أدوات النظام", "ملفات وإدارة", "برمجة وأدوات مطورين", "ذكاء اصطناعي", "أخرى"};
+  int[] tsvCat = new int[0];
+
   void loadCatalog() {
     try {
       BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("cats.txt"), "UTF-8"));
       List<String> cl = new ArrayList<>(); String l; while ((l = r.readLine()) != null) cl.add(l); r.close();
       cats = cl.toArray(new String[0]); catCount = new int[cats.length];
+      tsvCat = new int[OLD18_TO_NEW.length];
+      for (int i = 0; i < OLD18_TO_NEW.length; i++) { int k = Arrays.asList(cats).indexOf(OLD18_TO_NEW[i]); tsvCat[i] = k < 0 ? cats.length - 1 : k; }
       r = new BufferedReader(new InputStreamReader(getAssets().open("catalog.tsv"), "UTF-8"), 1 << 16);
       Set<String> abis = new HashSet<>(Arrays.asList(Build.SUPPORTED_ABIS));
       while ((l = r.readLine()) != null) {
@@ -294,7 +302,11 @@ public class MainActivity extends Activity {
         boolean nat = !f[17].isEmpty() || !f[18].isEmpty(); a.nat = nat;
         if (nat && !((f[17].equals("1") && abis.contains("arm64-v8a")) || (f[18].equals("1") && abis.contains("armeabi-v7a")))) a.ok = false;
         String[] cs = f[3].split(","); a.cats = new int[cs.length];
-        for (int i = 0; i < cs.length; i++) { a.cats[i] = Integer.parseInt(cs[i]); if (a.cats[i] < catCount.length) catCount[a.cats[i]]++; }
+        for (int i = 0; i < cs.length; i++) {
+          int oi = Integer.parseInt(cs[i]);
+          a.cats[i] = (tsvCat.length > 0 && oi >= 0 && oi < tsvCat.length) ? tsvCat[oi] : (cats.length - 1);
+          if (a.cats[i] < catCount.length) catCount[a.cats[i]]++;
+        }
         a.lname = a.name.toLowerCase(Locale.ROOT); a.lsum = a.sum.toLowerCase(Locale.ROOT);
         all.add(a); byPk.put(a.pk, a);
       }
@@ -469,17 +481,17 @@ public class MainActivity extends Activity {
     net.execute(() -> {
       String[] tryUrls;
       if (url.startsWith(BASES[0][0])) tryUrls = new String[]{url, BASES[0][1] + url.substring(BASES[0][0].length()), url};
-      else if (url.startsWith(DEF_BASE)) tryUrls = new String[]{url, OLD_BASE + url.substring(DEF_BASE.length())};
+      else if (url.startsWith(DEF_BASE)) tryUrls = new String[]{url, ICON_OLD_BASE + url.substring(DEF_BASE.length()), OLD_BASE + url.substring(DEF_BASE.length())};
       else if (url.startsWith(OLD_BASE)) tryUrls = new String[]{url, DEF_BASE + url.substring(OLD_BASE.length())};
       else tryUrls = new String[]{url, url};
       for (int t = 0; t < tryUrls.length; t++) {
         try {
           HttpURLConnection cn = (HttpURLConnection) new URL(tryUrls[t]).openConnection(); cn.setConnectTimeout(12000); cn.setReadTimeout(15000);
-          int rc = cn.getResponseCode(); if (rc == 404) { miss.add(url); return; } if (rc != 200) { Thread.sleep(800); continue; }
+          int rc = cn.getResponseCode(); if (rc == 404) { miss.add(tryUrls[t]); continue; } if (rc != 200) { Thread.sleep(800); continue; }
           InputStream in = cn.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); in.close();
           byte[] raw = bo.toByteArray(); BitmapFactory.Options op = new BitmapFactory.Options(); op.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(raw, 0, raw.length, op);
           int ss = 1; while (op.outWidth / (ss * 2) >= 128) ss *= 2; op = new BitmapFactory.Options(); op.inSampleSize = ss;
-          final Bitmap bm = BitmapFactory.decodeByteArray(raw, 0, raw.length, op); if (bm == null) return;
+          final Bitmap bm = BitmapFactory.decodeByteArray(raw, 0, raw.length, op); if (bm == null) continue;
           try { FileOutputStream o = new FileOutputStream(f0); bm.compress(Bitmap.CompressFormat.PNG, 100, o); o.close(); } catch (Exception e) { }
           try { int at = key.indexOf('@'); if (at > 0) { String pre = "i_" + key.substring(0, at).replace('/', '_').replace(':', '_') + "@"; File[] olds = getCacheDir().listFiles(); if (olds != null) for (File of : olds) if (of.getName().startsWith(pre) && !of.getName().equals(f0.getName())) of.delete(); } } catch (Exception e) { }
           cache.put(key, bm);
@@ -1066,6 +1078,9 @@ public class MainActivity extends Activity {
   // ======== Kanz remote catalog (built by the crawler in the user's catalog repo) ========
   static final String DEF_BASE = "https://kanz-store.pages.dev/";
   static final String OLD_BASE = "https://kanz-store.pages.dev/";
+  /* the icon files are published on the GitHub Pages copy of the site, not on the
+     Cloudflare copy: Cloudflare answers a missing /icons/*.webp with its HTML page. */
+  static final String ICON_OLD_BASE = "https://ibra8y3-web.github.io/kanz/";
   static final String SELF_ID = "ibra8y3-web/kanz-catalog";
   static final String SELF_ID2 = "ibra8y3-web/kanz";
   Map<String, JSONObject> rc; long rcRev = 0; String rcGen = ""; String rcStatus = "";
@@ -1510,6 +1525,7 @@ public class MainActivity extends Activity {
     String file = a.apk, sha = a.sha;
     if (topVc(a) > a.vc) { file = a.pk + "_" + topVc(a) + ".apk"; sha = ""; }
     List<String> urls = new ArrayList<>(); for (String m : BASES[a.repo]) urls.add(m + file);
+    if ((!wifi || !metered()) && LiteUI.startUpdate(this, a.pk, a.pk, a.name, sha, file.replace('/', '_'), urls, false, "")) return;
     enqueue(a.pk, a.name, a.sum, false, urls, file.replace('/', '_'), sha, wifi, false, "");
   }
 
@@ -1983,6 +1999,16 @@ public class MainActivity extends Activity {
   void extraButtons(LinearLayout c, final App a, boolean busy, boolean inst, boolean upd) {
     addShare(c, a);
     if (!busy && (!inst || upd) && a.ok) { Button w = obtn("⏰ نزّله لما أكون على واي فاي"); w.setOnClickListener(v -> startDownload(a, true)); c.addView(w, lp(-1, 44, 0, 8, 0, 0)); }
+    if (!busy && (!inst || upd) && a.ok && LiteUI.on(this)) {
+      String f0 = a.apk, s0 = a.sha;
+      if (topVc(a) > a.vc) { f0 = a.pk + "_" + topVc(a) + ".apk"; s0 = ""; }
+      final String file = f0, sha = s0;
+      List<String> urls = new ArrayList<>(); for (String b : BASES[a.repo]) urls.add(b + file);
+      if (inst && upd) { TextView t = tv("⚡ التحديث الخفيف: هينزّل الفرق بس بين النسخة اللي عندك والجديدة", 12, OK, false); t.setPadding(dp(4), dp(4), 0, 0); c.addView(t); }
+      Button bag = obtn("🎒 ضيفه لشنطة الأوفلاين");
+      bag.setOnClickListener(v -> LiteUI.addToBag(this, a.pk, a.pk, a.name, sha, file.replace('/', '_'), urls, ""));
+      c.addView(bag, lp(-1, 44, 0, 8, 0, 0));
+    }
     if (a.repo <= 1) { Button v = obtn("📜 الإصدارات السابقة (تثبيت نسخة قديمة)"); v.setOnClickListener(x -> versionsPage(a)); c.addView(v, lp(-1, 44, 0, 8, 0, 0)); }
     if (a.repo == 0) shotsBlock(c, a);
     Button cm = obtn("⚖ قارن مع تطبيق آخر"); cm.setOnClickListener(x -> pickApp("اختار تطبيق للمقارنة", o -> push(comparePage(a, o)))); c.addView(cm, lp(-1, 44, 0, 8, 0, 0));
@@ -2048,7 +2074,12 @@ public class MainActivity extends Activity {
       sp.getBoolean("wifionly", false) ? "⬇ التنزيل: واي فاي فقط" : "⬇ التنزيل: أي شبكة",
       sp.getBoolean("autoupd", true) ? "🔔 التحديث التلقائي على الواي فاي: مفعّل" : "🔔 التحديث التلقائي على الواي فاي: متوقف",
       "📚 قوائم مختارة وبدائل", "⚖ مقارنة تطبيقين", "💾 نسخة احتياطية لقائمة تطبيقاتي", "♻ استرجاع قائمة تطبيقات",
-      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث الكتالوج الآن", "🛠 للمطورين", "🌐 موقع كنز", "عن كنز"};
+      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث الكتالوج الآن", "🛠 للمطورين", "🌐 موقع كنز", "عن كنز",
+      sp.getBoolean("lite", true) ? "⚡ التحديث الخفيف: مفعّل (بينزّل الفرق بس)" : "⚡ التحديث الخفيف: متوقف",
+      "📶 المشاركة القريبة (نفس الواي فاي)",
+      "🎒 شنطة الأوفلاين (" + LiteUI.bag(this).size() + ")",
+      "💾 وفّرت بالخفيف: " + mb(sp.getLong("saved", 0)),
+      "🗂 محفوظ على الموبايل: " + all.size() + " تطبيق • نسخة " + (rcRev > 0 ? "r" + rcRev : "مدمجة")};
     new TB(this).setItems(items, (d, w) -> {
       switch (w) {
         case 0: { CharSequence[] ln = new CharSequence[LANGS.length]; for (int i = 0; i < ln.length; i++) ln[i] = LANGS[i][1];
@@ -2066,6 +2097,11 @@ public class MainActivity extends Activity {
         case 11: syncRemote(true); break;
         case 12: devDialog(); break;
         case 13: try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(sp.getString("site", SITE)))); } catch (Exception e) { } break;
+        case 15: { boolean on = !sp.getBoolean("lite", true); sp.edit().putBoolean("lite", on).apply(); mk(on ? "التحديث الخفيف اتفعّل" : "التحديث الخفيف اتوقف", Toast.LENGTH_SHORT).show(); break; }
+        case 16: push(LiteUI.nearbyPage(this)); break;
+        case 17: push(LiteUI.bagPage(this)); break;
+        case 18: mk("وفّرت " + mb(sp.getLong("saved", 0)) + " من غير ما تنزّل ملفات كاملة", Toast.LENGTH_LONG).show(); break;
+        case 19: mk("الكتالوج محفوظ: " + all.size() + " تطبيق (منهم " + (rc == null ? 0 : rc.size()) + " من الكتالوج المحفوظ، نسخة r" + rcRev + "). الباقي مدمج في التطبيق.", Toast.LENGTH_LONG).show(); syncRemote(true); break;
         default: new TB(this).setTitle("كنز 4.21").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة الكتالوج؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة الكتالوج: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();

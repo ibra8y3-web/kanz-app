@@ -47,10 +47,10 @@ bash build.sh --unsigned-only
 # 2. sign it with his key
 "$BT/apksigner" sign --ks "$KANZ_KS" --ks-key-alias "$KANZ_KEY_ALIAS" \
   --ks-pass "pass:$KANZ_KS_PASS" --key-pass "pass:$KANZ_KS_PASS" \
-  --out out/kanz-4.42.apk out/aligned.apk
+  --out out/kanz-4.44.apk out/aligned.apk
 
 # 3. verify: what the phone will check
-"$BT/apksigner" verify --print-certs out/kanz-4.42.apk | tee out/cert.txt
+"$BT/apksigner" verify --print-certs out/kanz-4.44.apk | tee out/cert.txt
 GOT=$(grep -m1 "SHA-256 digest" out/cert.txt | awk '{print $NF}')
 echo "signed certificate SHA-256: $GOT"
 if [ -n "$KANZ_EXPECTED_SHA256" ]; then
@@ -64,7 +64,7 @@ if [ -n "$KANZ_EXPECTED_SHA256" ]; then
   fi
   echo "certificate matches the installed app"
 fi
-ls -la out/kanz-4.42.apk
+ls -la out/kanz-4.44.apk
 echo
 echo "If he prefers to sign it himself:"
-echo "  apksigner sign --ks <keystore> --ks-key-alias <alias> --out kanz-4.42.apk out/aligned.apk"
+echo "  apksigner sign --ks <keystore> --ks-key-alias <alias> --out kanz-4.40.apk out/aligned.apk"
