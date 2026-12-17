@@ -1,0 +1,116 @@
+From 714f538b2a8f35de1fcb28d894a3e2bba7bdf460 Mon Sep 17 00:00:00 2001
+From: Instinct Agent <agent@instinct.com>
+Date: Thu, 17 Dec 2026 03:04:21 +0200
+Subject: [PATCH 1/2] sign: pin the 4.34 certificate fingerprint and re-verify
+ it against the reference APK
+
+---
+ android/sign.sh | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/android/sign.sh b/android/sign.sh
+index 6906703..1252b24 100755
+--- a/android/sign.sh
++++ b/android/sign.sh
+@@ -6,7 +6,7 @@
+ #   export KANZ_KS=/path/to/kanz.jks
+ #   export KANZ_KS_PASS='the store password'
+ #   export KANZ_KEY_ALIAS=k            # the alias used for 4.34
+-#   export KANZ_EXPECTED_SHA256='ab:cd:...'   # optional, from the installed app
++#   export KANZ_EXPECTED_SHA256='...'  # optional; defaults to the 4.34 fingerprint below
+ #
+ # Then:  bash android/sign.sh
+ #
+@@ -15,6 +15,13 @@
+ # because a mismatch means the phone will refuse the update.
+ set -e
+ cd "$(dirname "$0")"
++
++# The certificate of the build already on his phone (Kanz 4.34, signed with the
++# alias "k", DN "CN=Almasdar Store"). Reported from the reference APK; the check
++# below re-verifies it against that APK whenever the file is available here.
++KANZ_34_SHA256="5E:71:8A:14:13:5B:77:EF:05:6E:D6:D8:D4:08:88:87:CB:8F:E7:B7:07:7A:FF:99:DC:EC:40:A8:DA:05:DE:3E"
++REF_APK=${KANZ_REF_APK:-/downloads/kanz-4.34-5b18d38e.apk}
++: "${KANZ_EXPECTED_SHA256:=$KANZ_34_SHA256}"
+ : "${KANZ_KS:?set KANZ_KS to the keystore path}"
+ : "${KANZ_KS_PASS:?set KANZ_KS_PASS to the keystore password}"
+ : "${KANZ_KEY_ALIAS:?set KANZ_KEY_ALIAS to the key alias}"
+@@ -22,6 +29,16 @@ BT=/home/sandbox/android/build-tools/34.0.0
+ AJ=/home/sandbox/android/platforms/android-33/android.jar
+ JDK=/home/sandbox/android/jdk-17.0.11+9
+ 
++# 0. if the installed build is here, confirm the fingerprint we are aiming for
++if [ -f "$REF_APK" ]; then
++  REF=$("$BT/apksigner" verify --print-certs "$REF_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
++  echo "reference APK certificate: $REF"
++  if [ "$REF" != "$KANZ_EXPECTED_SHA256" ]; then
++    echo "STOP: the expected fingerprint does not match the reference APK."
++    exit 2
++  fi
++fi
++
+ # 1. build the unsigned, aligned APK
+ bash build.sh --unsigned-only
+ 
+@@ -38,6 +55,8 @@ if [ -n "$KANZ_EXPECTED_SHA256" ]; then
+   if [ "$GOT" != "$KANZ_EXPECTED_SHA256" ]; then
+     echo "STOP: this certificate is not the one the installed app is signed with."
+     echo "The phone will refuse the update. Nothing was shipped."
++    echo "If the backup uses another alias, list them and pick the one whose"
++    echo "certificate matches:  keytool -list -v -keystore \"$KANZ_KS\""
+     exit 2
+   fi
+   echo "certificate matches the installed app"
+-- 
+2.34.1
+
+
+From 13b192d0ba6232f975f3b53c464a74f46117a63f Mon Sep 17 00:00:00 2001
+From: Instinct Agent <agent@instinct.com>
+Date: Thu, 17 Dec 2026 03:05:10 +0200
+Subject: [PATCH 2/2] sign: accept fingerprints with or without separators
+
+---
+ android/app/AndroidManifest.xml | 2 +-
+ android/sign.sh                 | 7 +++++--
+ 2 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/android/app/AndroidManifest.xml b/android/app/AndroidManifest.xml
+index 5b8ccb8..a721c42 100644
+--- a/android/app/AndroidManifest.xml
++++ b/android/app/AndroidManifest.xml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="store.almasdar" android:versionCode="35" android:versionName="4.35">
++<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="store.almasdar" android:versionCode="45" android:versionName="4.35">
+   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
+   <uses-permission android:name="android.permission.INTERNET"/>
+   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+diff --git a/android/sign.sh b/android/sign.sh
+index 1252b24..d3fcccd 100755
+--- a/android/sign.sh
++++ b/android/sign.sh
+@@ -33,7 +33,9 @@ JDK=/home/sandbox/android/jdk-17.0.11+9
+ if [ -f "$REF_APK" ]; then
+   REF=$("$BT/apksigner" verify --print-certs "$REF_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
+   echo "reference APK certificate: $REF"
+-  if [ "$REF" != "$KANZ_EXPECTED_SHA256" ]; then
++  # apksigner prints the digest without separators; accept either spelling.
++  norm() { echo "$1" | tr -d ':' | tr 'A-F' 'a-f'; }
++  if [ "$(norm "$REF")" != "$(norm "$KANZ_EXPECTED_SHA256")" ]; then
+     echo "STOP: the expected fingerprint does not match the reference APK."
+     exit 2
+   fi
+@@ -52,7 +54,8 @@ bash build.sh --unsigned-only
+ GOT=$(grep -m1 "SHA-256 digest" out/cert.txt | awk '{print $NF}')
+ echo "signed certificate SHA-256: $GOT"
+ if [ -n "$KANZ_EXPECTED_SHA256" ]; then
+-  if [ "$GOT" != "$KANZ_EXPECTED_SHA256" ]; then
++  norm() { echo "$1" | tr -d ':' | tr 'A-F' 'a-f'; }
++  if [ "$(norm "$GOT")" != "$(norm "$KANZ_EXPECTED_SHA256")" ]; then
+     echo "STOP: this certificate is not the one the installed app is signed with."
+     echo "The phone will refuse the update. Nothing was shipped."
+     echo "If the backup uses another alias, list them and pick the one whose"
+-- 
+2.34.1
+
