@@ -729,7 +729,7 @@ public class MainActivity extends Activity {
     if (in != null) { Button un = obtn("🗑 إلغاء التثبيت"); un.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pk)))); c.addView(un, lp(-1, 46, 0, 8, 0, 0)); }
     if (!a.web.isEmpty()) c.addView(link("🌐 موقع التطبيق", a.web), lp(-1, 46, 0, 8, 0, 0));
     if (!a.src.isEmpty()) c.addView(link("💻 الكود المصدري", a.src), lp(-1, 46, 0, 8, 0, 0));
-    Button sh = obtn("↗ مشاركة"); sh.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, a.name + " - " + (a.web.isEmpty() ? a.src : a.web)); startActivity(Intent.createChooser(i, "مشاركة")); });
+    Button sh = obtn("↗ مشاركة"); sh.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, shareText(a)); startActivity(Intent.createChooser(i, "مشاركة")); });
     c.addView(sh, lp(-1, 46, 0, 8, 0, 0));
   }
 
@@ -759,7 +759,7 @@ public class MainActivity extends Activity {
 
   // ================= GitHub =================
   Set<String> ghSources() {
-    if (!sp.contains("ghsrc")) { Set<String> d = new LinkedHashSet<>(); d.add("ibra8y3-web"); return d; }
+    if (!sp.contains("ghsrc")) return new LinkedHashSet<>();
     return new LinkedHashSet<>(sp.getStringSet("ghsrc", new HashSet<String>()));
   }
   void saveSources(Set<String> s) { sp.edit().putStringSet("ghsrc", new HashSet<>(s)).apply(); }
@@ -826,7 +826,7 @@ public class MainActivity extends Activity {
   }
 
   void ghUser(final String user) {
-    final LinearLayout pg = page(); pg.addView(topBar("🐙 " + user, "مشاريع الحساب", true));
+    final LinearLayout pg = page(); pg.addView(topBar("📦 " + user, "مشاريع الحساب", true));
     final LinearLayout list = vbox(); final ScrollView sv = new ScrollView(this); sv.addView(list); pg.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     final TextView st = tv("جاري التحميل من مصدر خارجي…", 14, SUB, false); st.setPadding(dp(18), dp(18), dp(18), 0); list.addView(st);
     push(pg);
@@ -840,7 +840,7 @@ public class MainActivity extends Activity {
   }
 
   void addSourceDialog() {
-    final EditText e = edit(); e.setHint(tr("ibra8y3-web أو https://github.com/اسم/مشروع")); e.setSingleLine(true);
+    final EditText e = edit(); e.setHint(tr("اسم الحساب أو اسم المشروع")); e.setSingleLine(true);
     new TB(this).setTitle("أضف حساب أو مشروع من مصدر خارجي").setView(e).setPositiveButton("إضافة", (d, w) -> {
       String s = e.getText().toString().trim().replaceAll("^https?://(www\\.)?github\\.com/", "").replaceAll("^github\\.com/", "").replaceAll("\\.git$", "").replaceAll("/+$", "");
       String[] p = s.split("/");
@@ -897,7 +897,8 @@ public class MainActivity extends Activity {
         cd.addView(b, lp(-1, 48, 0, 8, 0, 0)); c.addView(cd, lp(-1, -2, 0, 8, 0, 0));
       }
     }
-    c.addView(link("🌐 المصدر", "https://github.com/" + full), lp(-1, 46, 0, 14, 0, 0));
+    { App inCat = byPk.get("gh:" + full);
+      if (inCat != null) c.addView(link("🌐 صفحة التطبيق في كنز", SITE + "a/" + shareSlug(inCat) + "/"), lp(-1, 46, 0, 14, 0, 0)); }
   }
 
   static String ltr(String t) { return t == null || t.isEmpty() ? t : "\u2066" + t + "\u2069"; }
@@ -921,8 +922,8 @@ public class MainActivity extends Activity {
   }
 
   // ======== Kanz remote catalog (built by the crawler in the user's catalog repo) ========
-  static final String DEF_BASE = "https://raw.githubusercontent.com/ibra8y3-web/kanz/main/docs/";
-  static final String OLD_BASE = "https://raw.githubusercontent.com/ibra8y3-web/kanz-catalog/main/docs/";
+  static final String DEF_BASE = "https://kanz-store.pages.dev/";
+  static final String OLD_BASE = "https://kanz-store.pages.dev/";
   static final String SELF_ID = "ibra8y3-web/kanz-catalog";
   static final String SELF_ID2 = "ibra8y3-web/kanz";
   Map<String, JSONObject> rc; long rcRev = 0; String rcGen = ""; String rcStatus = "";
@@ -1150,7 +1151,7 @@ public class MainActivity extends Activity {
         .setPositiveButton("تحميل", (d2, q) -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url); as.put("name", file); as.put("size", size); as.put("digest", "sha256:" + sha); as.put("tag", tag); ghDownload(id, as); } catch (Exception ex) { } }).setNegativeButton("إلغاء", null).show());
       cd.addView(b, lp(-1, 46, 0, 8, 0, 0)); c.addView(cd, lp(-1, -2, 0, 8, 0, 0));
     }
-    c.addView(link("🌐 المصدر", a.optString("u")), lp(-1, 46, 0, 14, 0, 0));
+    c.addView(link("🌐 صفحة التطبيق في كنز", SITE + "a/" + shareSlug(byPk.get("gh:" + id)) + "/"), lp(-1, 46, 0, 14, 0, 0));
   }
 
   // ===== background source search, merged into the normal search results =====
@@ -1418,7 +1419,7 @@ public class MainActivity extends Activity {
   }
 
   // ===== v4.6: share links + deep links (kanz://app?id=owner/repo, or https://.../kanz/a/<slug>/) =====
-  static final String SITE = "https://ibra8y3-web.github.io/kanz/";
+  static final String SITE = "https://kanz-store.pages.dev/";
   static String slugOf(String id) {
     String s = id.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
     try { byte[] h = MessageDigest.getInstance("SHA-1").digest(id.getBytes("UTF-8")); StringBuilder sb = new StringBuilder(); for (int i = 0; i < 3; i++) sb.append(String.format(Locale.US, "%02x", h[i] & 255)); String x = sb.toString(); return s.isEmpty() ? x + "0000" : s + "-" + x; } catch (Exception e) { return s; }
@@ -1866,8 +1867,8 @@ public class MainActivity extends Activity {
   void devDialog() {
     final String[] d = {"📤 قدّم تطبيقك", "📋 حالة طلبات التقديم", "ℹ إزاي بيشتغل التقديم والربط؟"};
     new TB(this).setTitle("🛠 للمطورين").setItems(d, (dd, k) -> {
-      if (k == 2) { new TB(this).setTitle("إزاي بيشتغل التقديم والربط؟").setMessage("التقديم: قدّم رابط تطبيقك من GitHub أو GitLab أو Codeberg أو صفحته على F-Droid — المتجر مفتوح المصدر بس، فرابط APK لوحده مرفوض. الطلب بيفتح Issue في مستودع كنز على GitHub، والمحرك بيفحصه في التشغيل الجاي (كل 30 دقيقة تقريبًا): الترخيص وملف التثبيت وبصمة SHA-256 والصلاحيات والمتتبعين، وبيرد على نفس الـ Issue بالنتيجة. الحد الأقصى 5 طلبات مفتوحة لكل مطور.\n\nالقبول: تطبيقات المطورين الموثوقين (ليهم تطبيق في المتجر) بتدخل لوحدها لو مفيش ملاحظات والملكية مثبتة؛ غير كده بتستنى مراجعة صاحب المتجر.\n\nالربط (إثبات الملكية): على GitHub لو قدّمت من حساب صاحب المستودع أو حساب متعاون فيه، التحقق بيتم تلقائيًا. غير كده (وفي GitLab وCodeberg) البوت هيرد عليك بكود زي kanz-XXXX — حطه في ملف اسمه KANZ-VERIFY.txt في جذر المستودع وهيتم التحقق في التشغيل الجاي.").setPositiveButton("تمام", null).show(); return; }
-      String u = k == 0 ? "https://github.com/ibra8y3-web/kanz/issues/new?template=submit-app.yml" : "https://github.com/ibra8y3-web/kanz/issues?q=is%3Aissue+label%3Asubmit-app";
+      if (k == 2) { new TB(this).setTitle("إزاي بيشتغل التقديم والربط؟").setMessage("التقديم: قدّم رابط تطبيقك من GitHub أو GitLab أو Codeberg أو صفحته على F-Droid — المتجر مفتوح المصدر بس، فرابط APK لوحده مرفوض. الطلب بيتسجل في طابور المراجعة، والمحرك بيفحصه في التشغيل الجاي (كل 30 دقيقة تقريبًا): الترخيص وملف التثبيت وبصمة SHA-256 والصلاحيات والمتتبعين، وبيرد على نفس الـ Issue بالنتيجة. الحد الأقصى 5 طلبات مفتوحة لكل مطور.\n\nالقبول: تطبيقات المطورين الموثوقين (ليهم تطبيق في المتجر) بتدخل لوحدها لو مفيش ملاحظات والملكية مثبتة؛ غير كده بتستنى مراجعة صاحب المتجر.\n\nالربط (إثبات الملكية): على GitHub لو قدّمت من حساب صاحب المستودع أو حساب متعاون فيه، التحقق بيتم تلقائيًا. غير كده (وفي GitLab وCodeberg) البوت هيرد عليك بكود زي kanz-XXXX — حطه في ملف اسمه KANZ-VERIFY.txt في جذر المستودع وهيتم التحقق في التشغيل الجاي.").setPositiveButton("تمام", null).show(); return; }
+      String u = SITE + "developers/";
       try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { }
     }).show();
   }
@@ -1897,7 +1898,7 @@ public class MainActivity extends Activity {
         case 10: { File[] fs = new File(getExternalFilesDir(null), "dl").listFiles(); if (fs != null) for (File f : fs) f.delete(); for (Rec r : new ArrayList<>(recs.values())) if (r.state == 2 || r.state == 4) recs.remove(r.key); saveRecs(); show(); break; }
         case 11: syncRemote(true); break;
         case 12: devDialog(); break;
-        case 13: try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(sp.getString("site", "https://ibra8y3-web.github.io/kanz/")))); } catch (Exception e) { } break;
+        case 13: try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(sp.getString("site", SITE)))); } catch (Exception e) { } break;
         default: new TB(this).setTitle("كنز 4.21").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة الكتالوج؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة الكتالوج: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();
