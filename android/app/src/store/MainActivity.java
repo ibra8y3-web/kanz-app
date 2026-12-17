@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
   static class App {
     String pk, name, sum, lic, apk, sha, vn, icon, af, web, src, desc;
     int[] cats; long size, vc, added, upd; int minSdk, repo; boolean ok = true, nat;
-    String lname, lsum; JSONObject gh;
+    String lname, lsum; JSONObject gh; boolean sc;
   }
   static class Rec { String key, name, sub, pkg, file; int state; long ts; boolean gh; }
   static class Inst { long vc; String vn; }
@@ -55,8 +55,8 @@ public class MainActivity extends Activity {
     {"https://cdn.kde.org/android/stable-releases/fdroid/repo/"},
     {"https://cdn.kde.org/android/nightly/fdroid/repo/"}};
   static final String[] REPO_NAMES = {"كنز", "كنز", "كنز", "كنز", "كنز", "كنز", "كنز", "كنز", "كنز", "كنز", "كنز"};
-  static final String[] EMOJI = {"🎮", "💬", "🌐", "🔒", "🎵", "🖼️", "📚", "🎓", "🕌", "✅", "💰", "❤️", "🗺️", "⚙️", "📡", "💻", "🤖", "📦"};
-  static final int[] CATCOL = {0xFFEDE9FE, 0xFFDBEAFE, 0xFFCFFAFE, ERRBG, 0xFFFCE7F3, 0xFFFEF3C7, 0xFFD1FAE5, 0xFFE0E7FF, 0xFFDCFCE7, 0xFFFFEDD5, 0xFFFEF9C3, 0xFFFFE4E6, 0xFFCCFBF1, 0xFFE2E8F0, 0xFFE0F2FE, 0xFFF3E8FF, 0xFFD9F99D, 0xFFE7E5E4};
+  static final String[] EMOJI = {"🧩", "🎮", "♟️", "🕹️", "🎯", "💬", "👥", "💘", "🔒", "🌐", "📰", "🎙️", "📻", "🎬", "🎵", "🎤", "📷", "🖼️", "📚", "📝", "📖", "🤲", "🎓", "⏰", "✅", "🛒", "💳", "💰", "🪙", "❤️", "🧘", "💊", "🍳", "🗺️", "✈️", "🌤️", "🚌", "🚗", "⌨️", "📱", "🗂️", "🔄", "📡", "⚙️", "💻", "🤖", "🧒", "🏛️", "🏠", "📦"};
+  static final int[] CATCOL = {-1185282, -2364674, -3147010, -202765, -68665, -3015963, -2037761, -6938, -72990, -2034946, -67133, -792321, -2294553, -4651, -3343375, -1906448, -137590, -4203522, -274456, -3681538, -5770288, -79158, -75862, -2238722, -4528387, -667394, -2492003, -6938, -1579548, -68665, -2033670, -476208, -2634552, -3814679, -5054501, -1596, -2298424, -13124, -3155748, -1982745, -4987396, -3029783, -3610935, -3104, -985917, -12846, -1512714, -5051406, -267801, -1118482};
   static final String[] FEATURED = {"org.schabi.newpipe", "org.videolan.vlc", "app.organicmaps", "com.aurora.store", "org.kde.kdeconnect_tp", "com.termux", "org.tasks", "de.danoeh.antennapod", "org.kiwix.kiwixmobile", "com.github.libretube", "com.quran.labs.androidquran", "org.fossify.gallery", "org.fossify.messages", "org.fossify.camera", "org.fossify.musicplayer", "org.fossify.filemanager", "net.thunderbird.android", "com.fsck.k9", "org.torproject.android", "com.duckduckgo.mobile.android", "org.jellyfin.mobile", "com.nextcloud.client", "com.ichi2.anki", "org.localsend.localsend_app", "org.proninyaroslav.libretorrent", "org.mozilla.fennec_fdroid", "org.mozilla.focus", "com.beemdevelopment.aegis", "im.vector.app", "org.briarproject.briar.android", "io.github.muntashirakon.AppManager", "net.osmand.plus"};
   static final String[] GH_TOPICS = {"android vpn", "android media player", "android launcher", "android browser", "android keyboard", "android notes", "android file manager", "android arabic", "android quran", "android video downloader"};
 
@@ -148,6 +148,134 @@ public class MainActivity extends Activity {
   void push(View v) { stack.add(v); show(); }
 
   // ================= data =================
+  // ===== smart classification: the crawler's own 49-section taxonomy, applied on the phone =====
+  // Same keywords and the same scoring as crawler/crawl.py CATMAP/categorize(). No network, no key.
+  static final String[][] CATWORDS = {
+    /* 0 ألعاب الألغاز */ {"puzzle", "sudoku", "crossword", "word game", "jigsaw", "2048", "match 3", "brain teaser", "nonogram", "minesweeper", "solitaire", "益智", "拼图", "解谜", "головоломка", "пазл", "rompecabezas"},
+    /* 1 ألعاب الأكشن */ {"action game", "adventure", "platformer", "shooter", "fps", "rpg", "roguelike", "dungeon", "fighting game", "survival game", "动作游戏", "射击", "冒险", "экшен", "шутер", "acción", "aventura"},
+    /* 2 ألعاب استراتيجية */ {"strategy", "chess", "checkers", "board game", "card game", "poker", "tower defense", "settlers", "risk", "tactics", "策略", "卡牌", "стратег", "шахмат", "estrategia", "ajedrez"},
+    /* 3 محاكيات ألعاب */ {"emulator", "emulation", "retroarch", "gameboy", "game boy", "snes", "nes", "gba", "psp", "n64", "dolphin", "dosbox", "scummvm", "sega", "atari", "模拟器", "эмулятор", "emulador"},
+    /* 4 ألعاب أخرى */ {"game", "gaming", "arcade", "minecraft", "trivia", "quiz", "pinball", "billiard", "tetris", "snake", "游戏", "遊戲", "игр", "juego", "juegos"},
+    /* 5 تواصل ومراسلة */ {"messag", "chat", "sms", "mms", "email", "e-mail", "mail client", "inbox", "whatsapp", "telegram", "signal", "xmpp", "irc", "conversation", "contact list", "محادثة", "مراسلة", "رسائل", "دردشة"},
+    /* 6 شبكات اجتماعية */ {"social network", "mastodon", "fediverse", "twitter", "bluesky", "lemmy", "reddit", "facebook", "instagram", "tiktok", "friendica", "pleroma", "misskey", "activitypub", "社交", "соцсет", "social"},
+    /* 7 تعارف وزواج */ {"dating", "matchmaking", "tinder", "bumble", "love", "زواج", "تعارف", "partner find"},
+    /* 8 أمان وخصوصية */ {"password", "2fa", "otp", "authenticator", "vpn", "privacy", "encrypt", "security", "firewall", "tor", "wireguard", "keepass", "gpg", "pgp", "secure messenger", "أمان", "خصوصية", "تشفير", "كلمة المرور", "حماية"},
+    /* 9 متصفحات */ {"browser", "webview", "chromium", "firefox", "webkit", "web browser", "bookmark", "tab manager", "متصفح", "ويب"},
+    /* 10 أخبار وRSS */ {"rss", "atom feed", "feed reader", "news", "newspaper", "headline", "hacker news", "magazine", "أخبار", "جريدة"},
+    /* 11 بودكاست */ {"podcast", "podcatcher", "episode feed", "audio show", "بودكاست"},
+    /* 12 راديو */ {"radio", "fm", "tuner", "shortwave", "amateur radio", "sdr", "stream radio", "راديو", "إذاعة"},
+    /* 13 فيديو ومشاهدة */ {"video", "video player", "youtube", "iptv", "stream", "vlc", "mpv", "movie", "film", "subtitle", "media player", "chromecast", "فيديو", "مشاهدة", "مشغل فيديو"},
+    /* 14 موسيقى وصوت */ {"music", "audio", "mp3", "flac", "equalizer", "sound", "metronome", "instrument", "guitar", "piano", "lyrics", "spotify", "playlist", "موسيقى", "أغاني", "مشغل موسيقى"},
+    /* 15 تسجيل صوتي */ {"record", "recorder", "voice memo", "microphone", "dictaphone", "audio note", "تسجيل صوتي", "مسجل"},
+    /* 16 كاميرا */ {"camera", "photo capture", "selfie", "scanner", "barcode", "qr code", "document scan", "كاميرا", "تصوير"},
+    /* 17 صور وتصميم */ {"gallery", "image", "wallpaper", "icon pack", "theme", "draw", "sketch", "paint", "design", "ocr", "photo editor", "collage", "vector", "صور", "صورة", "تصميم", "رسم", "خلفيات"},
+    /* 18 كتب وقراءة */ {"ebook", "e-book", "epub", "pdf", "book", "library", "comic", "manga", "novel", "reader", "audiobook", "كتاب", "كتب", "قراءة", "مكتبة"},
+    /* 19 ملاحظات وكتابة */ {"note", "notebook", "markdown", "journal", "diary", "memo", "writing", "text editor", "wiki", "ملاحظات", "مذكرة", "تدوين"},
+    /* 20 قرآن وحديث */ {"quran", "hadith", "tafsir", "tajweed", "قرآن", "تفسير", "حديث", "مصحف"},
+    /* 21 دين وعبادة */ {"islam", "prayer", "salah", "adhan", "athan", "qibla", "bible", "church", "temple", "worship", "hymn", "rosary", "synagogue", "fasting", "ramadan", "dua", "mosque", "دين", "صلاة", "أذان", "قبلة"},
+    /* 22 تعلم ولغات */ {"learn", "education", "course", "lesson", "tutorial", "school", "university", "math", "science", "flashcard", "anki", "language", "dictionary", "translat", "vocabulary", "duolingo", "تعليم", "تعلم", "دروس", "قاموس", "ترجمة"},
+    /* 23 تقويم وتذكير */ {"calendar", "reminder", "alarm", "clock", "timer", "stopwatch", "schedule", "agenda", "تقويم", "مواعيد", "منبه", "تذكير"},
+    /* 24 مهام وإنتاجية */ {"todo", "to-do", "task", "habit", "pomodoro", "planner", "productivity", "kanban", "project management", "checklist", "goal track", "مهام", "مهمة", "إنتاجية", "قائمة مهام"},
+    /* 25 متاجر وتسوق */ {"shopping", "marketplace", "store", "shop", "price", "deal", "coupon", "cart", "e-?commerce", "amazon", "aliexpress", "ebay", "product catalog", "تسوق", "شراء", "متجر", "عروض"},
+    /* 26 بنوك ودفع */ {"bank", "payment", "invoice", "wallet", "pos", "iban", "finance", "money", "atm", "credit card", "debit", "bank transfer", "money transfer", "بنك", "بنوك", "دفع", "محفظة", "تحويل", "فاتورة", "رصيد"},
+    /* 27 ميزانية ومصروفات */ {"budget", "expense", "spending", "savings", "receipt", "accounting", "bookkeeping", "tax", "مصروفات", "ميزانية", "محاسبة"},
+    /* 28 عملات رقمية */ {"bitcoin", "crypto", "ethereum", "blockchain", "web3", "nft", "satoshi", "defi", "криптовалют", "criptomoneda", "عملات رقمية", "بيتكوين"},
+    /* 29 صحة ولياقة */ {"fitness", "workout", "gym", "running", "step counter", "exercise", "training", "health", "pedometer", "yoga", "heart rate", "صحة", "لياقة", "تمارين", "رياضة"},
+    /* 30 تأمل وصحة نفسية */ {"meditation", "mindful", "mental", "mood", "anxiety", "breath", "therapy", "sleep", "relax", "stress", "冥想", "睡眠", "медитац", "сон", "meditación", "dormir"},
+    /* 31 طبي وأدوية */ {"medical", "medication", "medicine", "doctor", "clinic", "hospital", "symptom", "first aid", "diabetes", "vaccine", "patient", "pharmacy", "طبي", "دواء", "أدوية", "عيادة"},
+    /* 32 تغذية وطبخ */ {"diet", "nutrition", "calorie", "recipe", "cook", "food log", "meal", "kitchen", "vegetarian", "وصفات", "طبخ", "طعام", "تغذية"},
+    /* 33 خرائط وملاحة */ {"map", "navigation", "gps", "osm", "openstreetmap", "route", "compass", "geocach", "خريطة", "خرائط", "تنقل", "ملاحة"},
+    /* 34 سفر ورحلات */ {"travel", "trip", "hotel", "flight", "booking", "itinerary", "tourist", "visa", "packing", "سفر", "رحلات", "فنادق", "حجز"},
+    /* 35 طقس */ {"weather", "forecast", "rain", "temperature", "radar", "climate", "طقس", "أحوال الجوية"},
+    /* 36 نقل ومواصلات */ {"transit", "bus", "train", "metro", "subway", "taxi", "ride", "scooter", "bike", "carpool", "ticket", "transport", "مواصلات", "حافلة", "مترو", "تاكسي"},
+    /* 37 سيارة */ {"car", "vehicle", "obd", "dashcam", "parking", "fuel", "charging station", "garage", "engine", "motorcycle", "سيارة", "مركبة", "سيارات"},
+    /* 38 لوحات مفاتيح */ {"keyboard", "ime", "typing", "swipe input", "keypad", "input method", "لوحة مفاتيح", "كيبورد"},
+    /* 39 مشغّلات وواجهات */ {"launcher", "home screen", "theme engine", "widget", "icon pack", "wallpaper engine", "homescreen", "مشغل", "واجهة", "خلفية", "أيقونات"},
+    /* 40 ملفات وإدارة */ {"file manager", "file explorer", "storage", "archive", "zip", "rar", "cleaner", "duplicate", "disk usage", "ملفات", "ملف", "مدير ملفات"},
+    /* 41 مزامنة ونسخ احتياطي */ {"sync", "backup", "nextcloud", "syncthing", "webdav", "rsync", "ftp", "sftp", "cloud storage", "مزامنة", "نسخ احتياطي"},
+    /* 42 شبكات وواي فاي */ {"network", "wifi", "wi-fi", "bluetooth", "ssh", "dns", "proxy", "speed test", "ping", "router", "ethernet", "remote desktop", "vnc", "rdp", "remote control", "شبكة", "شبكات", "واي فاي", "بلوتوث"},
+    /* 43 أدوات النظام */ {"system", "root", "battery", "flashlight", "app manager", "notification", "permission", "task manager", "uninstall", "adb", "debug bridge", "أداة", "أدوات", "نظام", "إعدادات"},
+    /* 44 برمجة وأدوات مطورين */ {"developer", "git", "ide", "code", "programming", "debug", "api client", "terminal", "shell", "compiler", "script", "sdk", "repository", "برمجة", "كود", "مطور"},
+    /* 45 ذكاء اصطناعي */ {"ai", "llm", "gpt", "chatbot", "machine learning", "stable diffusion", "whisper", "neural", "gemini", "claude", "inference", "transformer", "ذكاء اصطناعي"},
+    /* 46 أطفال وعائلة */ {"kids", "children", "child", "baby", "toddler", "family", "parental", "nursery", "rhymes", "أطفال", "طفل", "عائلة"},
+    /* 47 حكومة وخدمات */ {"government", "gov", "municipal", "citizen", "public service", "e-?gov", "ministry", "بلدية", "حكومة", "خدمات حكوم", "خدمات حكومية"},
+    /* 48 منزل وطاقة */ {"home automation", "smart home", "iot", "energy", "solar", "appliance", "light bulb", "smart plug", "electricity", "water meter", "thermostat", "منزل", "طاقة", "كهرباء", "منزل ذكي"},
+  };
+  static final Map<String, int[]> CAT_STEM = new HashMap<>();
+  static final java.util.List<String[]> CAT_PHRASE = new ArrayList<>();
+  static {
+    for (int i = 0; i < CATWORDS.length; i++) for (String raw : CATWORDS[i]) {
+      String k = raw.toLowerCase(Locale.ROOT).trim();
+      if (k.isEmpty()) continue;
+      boolean ascii = true;
+      for (int j = 0; j < k.length(); j++) { char ch = k.charAt(j); if ((ch < 'a' || ch > 'z') && (ch < '0' || ch > '9')) { ascii = false; break; } }
+      if (!ascii || k.indexOf(' ') >= 0) CAT_PHRASE.add(new String[]{k, String.valueOf(i)});
+      else if (k.length() >= 3) CAT_STEM.put(k, new int[]{i, k.length()});
+    }
+  }
+
+  int smartCat(String name, String sum, String desc) {
+    String nm = name == null ? "" : name.toLowerCase(Locale.ROOT);
+    StringBuilder sb = new StringBuilder(nm).append(' ');
+    if (sum != null) sb.append(sum.toLowerCase(Locale.ROOT)).append(' ');
+    if (desc != null) sb.append((desc.length() > 260 ? desc.substring(0, 260) : desc).toLowerCase(Locale.ROOT));
+    String txt = sb.toString();
+    int n = txt.length();
+    double[] best = new double[CATWORDS.length];
+    int[] bestLen = new int[CATWORDS.length];
+    int[] hits = new int[CATWORDS.length];
+    int i = 0;
+    while (i < n) {
+      while (i < n && !Character.isLetterOrDigit(txt.charAt(i))) i++;
+      int st = i;
+      while (i < n && Character.isLetterOrDigit(txt.charAt(i))) i++;
+      if (i <= st) continue;
+      String w = txt.substring(st, Math.min(i, st + 24));
+      int[] m = null; int ml = 0;
+      for (int L = w.length(); L >= 3; L--) { int[] c = CAT_STEM.get(w.substring(0, L)); if (c != null) { m = c; ml = L; break; } }
+      if (m == null) continue;
+      double sc = 1.0 + Math.min(ml, 20) / 20.0; if (st < nm.length()) sc *= 2.0;
+      int cat = m[0]; hits[cat]++; if (sc > best[cat]) { best[cat] = sc; bestLen[cat] = ml; }
+    }
+    for (String[] p : CAT_PHRASE) {
+      int at = txt.indexOf(p[0]);
+      if (at < 0) continue;
+      int cat = Integer.parseInt(p[1]);
+      double sc = 1.0 + Math.min(p[0].length(), 20) / 20.0; if (at < nm.length()) sc *= 2.0;
+      hits[cat]++; if (sc > best[cat]) { best[cat] = sc; bestLen[cat] = p[0].length(); }
+    }
+    int pick = -1; double pickScore = 0; int pickLen = 0;
+    for (int c = 0; c < CATWORDS.length; c++) {
+      if (hits[c] == 0) continue;
+      double sc = best[c] + 0.2 * Math.min(hits[c] - 1, 3);
+      if (sc > pickScore + 1e-9 || (Math.abs(sc - pickScore) <= 1e-9 && bestLen[c] > pickLen)) { pick = c; pickScore = sc; pickLen = bestLen[c]; }
+    }
+    return pick;
+  }
+
+  // only apps that are unplaced ("أخرى") are touched; a real category is never overwritten
+  void classifyAsync() {
+    if (cats == null || cats.length < 2) return;
+    final java.util.List<App> snap = new ArrayList<>(all);
+    new Thread(() -> {
+      boolean changed = false;
+      for (App a : snap) {
+        if (a.sc) continue;
+        a.sc = true;
+        if (a.cats != null && a.cats.length > 0 && !(a.cats.length == 1 && a.cats[0] == cats.length - 1)) continue;
+        String pkt = a.pk == null ? "" : a.pk.replace("gh:", "").replace('.', ' ').replace('/', ' ').replace('-', ' ');
+        int c = smartCat(a.name, a.sum, a.desc + " " + pkt);
+        if (c >= 0 && c != cats.length - 1) { a.cats = new int[]{c}; changed = true; }
+      }
+      if (!changed) return;
+      ui.post(() -> {
+        java.util.Arrays.fill(catCount, 0);
+        for (App a : all) for (int cc : a.cats) if (cc < catCount.length) catCount[cc]++;
+        if (stack.isEmpty()) show();
+      });
+    }).start();
+  }
+
   void loadCatalog() {
     try {
       BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("cats.txt"), "UTF-8"));
@@ -176,6 +304,7 @@ public class MainActivity extends Activity {
     try { loadRemote(); } catch (Exception e) { }
     try { if (rc.isEmpty()) seedFromAsset(); } catch (Exception e) { }
     try { mergeRemote(); } catch (Exception e) { }
+    try { classifyAsync(); } catch (Exception e) { }
   }
 
   void refreshInstalled() {
@@ -371,7 +500,19 @@ public class MainActivity extends Activity {
   Bitmap decode(File f) { BitmapFactory.Options op = new BitmapFactory.Options(); op.inSampleSize = 2; return BitmapFactory.decodeFile(f.getPath(), op); }
 
   // ================= rows =================
+  // the row button that was in 4.33: a downloaded, not installed file installs straight from its row
+  View downloadRowAction(final Rec r) {
+    if (r.state != 2 || r.file == null) return null;
+    File f = new File(r.file); if (!f.isFile() || f.length() <= 0) return null;
+    Button b = pbtn("تثبيت", PRIMARY);
+    b.setTextSize(13f); b.setMinimumWidth(0); b.setMinWidth(0); b.setPadding(dp(12), 0, dp(12), 0);
+    b.setOnClickListener(x -> { if (!canInstall()) return; review(r.key); });
+    return b;
+  }
   View genericRow(String key, String name, String line2, String line3, String pillTxt, int pillFg, int pillBg, String iconUrl) {
+    return genericRow(key, name, line2, line3, pillTxt, pillFg, pillBg, iconUrl, null);
+  }
+  View genericRow(String key, String name, String line2, String line3, String pillTxt, int pillFg, int pillBg, String iconUrl, View action) {
     FrameLayout w = new FrameLayout(this); w.setPadding(dp(10), dp(3), dp(10), dp(3));
     LinearLayout row = new LinearLayout(this); row.setPadding(dp(10), dp(8), dp(10), dp(8)); row.setGravity(Gravity.CENTER_VERTICAL); row.setBackground(bg(CARD, 18)); row.setElevation(dp(1));
     ImageView iv = new ImageView(this); row.addView(iv, new LinearLayout.LayoutParams(dp(40), dp(40))); setIcon(iv, key, name, iconUrl);
@@ -381,6 +522,7 @@ public class MainActivity extends Activity {
     col.addView(t1); if (!line2.isEmpty()) col.addView(t2); { TextView t3 = tv(line3, 11, PRIMARY, false); t3.setSingleLine(true); t3.setEllipsize(TextUtils.TruncateAt.END); col.addView(t3); }
     row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
     row.addView(pill(pillTxt, pillFg, pillBg));
+    if (action != null) { LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(34)); ap.setMargins(dp(6), 0, 0, 0); row.addView(action, ap); }
     w.addView(row); return w;
   }
 
@@ -636,7 +778,7 @@ public class MainActivity extends Activity {
       if (!sh) continue;
       String t; int fg, bgc;
       if (st == 5) { t = "⏰ في انتظار الواي فاي"; fg = WARN; bgc = WARNBG; } else if (st == 1) { t = "⏳ جاري التحميل"; fg = BLUE; bgc = BLUEBG; } else if (st == 2) { t = "تم التحميل"; fg = BLUE; bgc = BLUEBG; } else if (st == 3) { t = "✓ مثبّت"; fg = OK; bgc = OKBG; } else { t = "فشل"; fg = RED; bgc = ERRBG; }
-      View v = genericRow(r.key, r.name, r.gh || r.sub == null ? "" : r.sub, r.gh ? "من مصدر إضافي" : "من المتجر", t, fg, bgc, null);
+      View v = genericRow(r.key, r.name, r.gh || r.sub == null ? "" : r.sub, r.gh ? "من مصدر إضافي" : "من المتجر", t, fg, bgc, null, downloadRowAction(r));
       v.setOnClickListener(x -> { if (r.gh) { loadRemote(); if (rc.containsKey(r.key.substring(3))) openRemoteApp(r.key.substring(3)); else ghOpen(r.key.substring(3), null); } else { App a = byPk.get(r.key); if (a != null) openDetail(a); } });
       list.addView(v); n++;
     }
@@ -1098,6 +1240,7 @@ public class MainActivity extends Activity {
     }
     Collections.sort(all, (x, y) -> x.lname.compareTo(y.lname));
     java.util.Arrays.fill(catCount, 0); for (App a : all) for (int cc : a.cats) if (cc < catCount.length) catCount[cc]++;
+    try { classifyAsync(); } catch (Exception e) { }
   }
 
   long ts(String d) { try { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(d).getTime() / 1000L; } catch (Exception e) { return 0; } }
@@ -1472,21 +1615,45 @@ public class MainActivity extends Activity {
     Collections.sort(l, (x, y) -> x.name.compareToIgnoreCase(y.name));
     return l.size() > 300 ? new ArrayList<>(l.subList(0, 300)) : l;
   }
+  /**
+   * The QR for an app, drawn on the phone from the same address the share text
+   * and the NAYR code carry. Nothing is downloaded: the picture a scanner reads
+   * cannot disagree with the other two surfaces.
+   */
   void showQr(final App a) {
     final String url = SITE + "a/" + shareSlug(a) + "/";
     final ImageView iv = new ImageView(this); iv.setPadding(dp(16), dp(16), dp(16), dp(8)); iv.setBackgroundColor(0xFFFFFFFF);
-    final TextView note = tv(tr("جاري تحميل الكود…"), 13, SUB, false); note.setGravity(Gravity.CENTER); note.setPadding(dp(16), dp(8), dp(16), dp(8));
+    final TextView note = tv(tr("بجهّز الكود…"), 13, SUB, false); note.setGravity(Gravity.CENTER); note.setPadding(dp(16), dp(8), dp(16), dp(8));
     LinearLayout box = vbox(); box.addView(iv, new LinearLayout.LayoutParams(dp(260), dp(260))); box.addView(note); box.setGravity(Gravity.CENTER_HORIZONTAL);
     new TB(this).setTitle(a.name).setView(box).setPositiveButton(tr("مشاركة الرابط"), (d, w) -> shareApp(a)).setNegativeButton(tr("إغلاق"), null).show();
     new Thread(() -> {
-      try {
-        byte[] b = rawGet(curBase() + "a/" + shareSlug(a) + "/qr.png", 15000);
-        android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
-        if (bm == null) throw new IOException("bad");
-        final android.graphics.Bitmap big = android.graphics.Bitmap.createScaledBitmap(bm, bm.getWidth() * 8, bm.getHeight() * 8, false);
-        ui.post(() -> { iv.setImageBitmap(big); iv.setScaleType(ImageView.ScaleType.FIT_CENTER); note.setText(tr("امسح الكود لفتح صفحة التطبيق")); });
-      } catch (Exception e) { ui.post(() -> note.setText(tr("الكود لسه مش متاح لهذا التطبيق (يظهر بعد تحديث الموقع) أو مفيش نت."))); }
+      final android.graphics.Bitmap bm = qrBitmap(url, 8);
+      ui.post(() -> {
+        if (bm == null) { note.setText(tr("تعذّر توليد الكود لهذا الرابط.")); return; }
+        iv.setImageBitmap(bm);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        note.setText(tr("امسح الكود لفتح صفحة التطبيق"));
+      });
     }).start();
+  }
+
+  /** QR modules -> a bitmap with a four-module quiet zone. */
+  android.graphics.Bitmap qrBitmap(String text, int scale) {
+    try {
+      boolean[][] m = Qr.encode(text);
+      if (m == null) return null;
+      int n = m.length, quiet = 4, side = (n + quiet * 2) * scale;
+      int[] px = new int[side * side];
+      java.util.Arrays.fill(px, 0xFFFFFFFF);
+      for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+          if (!m[y][x]) continue;
+          int ox = (x + quiet) * scale, oy = (y + quiet) * scale;
+          for (int dy = 0; dy < scale; dy++)
+            for (int dx = 0; dx < scale; dx++) px[(oy + dy) * side + ox + dx] = 0xFF000000;
+        }
+      return android.graphics.Bitmap.createBitmap(px, side, side, android.graphics.Bitmap.Config.ARGB_8888);
+    } catch (Throwable t) { return null; }
   }
 
   /**
