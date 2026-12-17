@@ -4,8 +4,11 @@ import android.graphics.Bitmap;
 import nayr.sdk.NayrNative;
 
 /**
- * The code Kanz shows for an app: the NAYR circular mark, generated on the
- * phone by the NAYR engine instead of fetched as a QR image from the website.
+ * The NAYR code Kanz shows for an app: the circular mark, generated on the
+ * phone by the NAYR engine from the app's page address.
+ *
+ * This is the NAYR code only. The QR shown by showQr() is a separate surface
+ * and is not built, drawn or read here.
  *
  * Only generation lives here. Reading a NAYR code back is not wired into Kanz
  * yet, because the NAYR reader is not proven on a device.

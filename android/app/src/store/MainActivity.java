@@ -1374,6 +1374,7 @@ public class MainActivity extends Activity {
   void addShare(LinearLayout c, final App a) {
     Button b = obtn("↗ " + tr("مشاركة التطبيق")); b.setOnClickListener(v -> shareApp(a)); c.addView(b, lp(-1, 44, 0, 8, 0, 0));
     Button q = obtn("▦ " + tr("اعرض QR للتطبيق")); q.setOnClickListener(v -> showQr(a)); c.addView(q, lp(-1, 44, 0, 8, 0, 0));
+    Button nq = obtn("◉ " + tr("اعرض كود ناير")); nq.setOnClickListener(v -> showNayr(a)); c.addView(nq, lp(-1, 44, 0, 8, 0, 0));
     final List<App> same = sameDev(a);
     if (same.size() >= 2) { Button d = obtn("👤 " + tr("تطبيقات تانية لنفس المطوّر") + " (" + same.size() + ")"); d.setOnClickListener(v -> push(listPage(devKey(a), same, false, ""))); c.addView(d, lp(-1, 44, 0, 8, 0, 0)); }
   }
@@ -1394,12 +1395,30 @@ public class MainActivity extends Activity {
     Collections.sort(l, (x, y) -> x.name.compareToIgnoreCase(y.name));
     return l.size() > 300 ? new ArrayList<>(l.subList(0, 300)) : l;
   }
-  /**
-   * The code for an app: the NAYR circular mark, drawn on the phone by the NAYR
-   * engine from the app's own page address. No network round trip, and the same
-   * code the NAYR app itself produces.
-   */
   void showQr(final App a) {
+    final String url = SITE + "a/" + shareSlug(a) + "/";
+    final ImageView iv = new ImageView(this); iv.setPadding(dp(16), dp(16), dp(16), dp(8)); iv.setBackgroundColor(0xFFFFFFFF);
+    final TextView note = tv(tr("جاري تحميل الكود…"), 13, SUB, false); note.setGravity(Gravity.CENTER); note.setPadding(dp(16), dp(8), dp(16), dp(8));
+    LinearLayout box = vbox(); box.addView(iv, new LinearLayout.LayoutParams(dp(260), dp(260))); box.addView(note); box.setGravity(Gravity.CENTER_HORIZONTAL);
+    new TB(this).setTitle(a.name).setView(box).setPositiveButton(tr("مشاركة الرابط"), (d, w) -> shareApp(a)).setNegativeButton(tr("إغلاق"), null).show();
+    new Thread(() -> {
+      try {
+        byte[] b = rawGet(curBase() + "a/" + shareSlug(a) + "/qr.png", 15000);
+        android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+        if (bm == null) throw new IOException("bad");
+        final android.graphics.Bitmap big = android.graphics.Bitmap.createScaledBitmap(bm, bm.getWidth() * 8, bm.getHeight() * 8, false);
+        ui.post(() -> { iv.setImageBitmap(big); iv.setScaleType(ImageView.ScaleType.FIT_CENTER); note.setText(tr("امسح الكود لفتح صفحة التطبيق")); });
+      } catch (Exception e) { ui.post(() -> note.setText(tr("الكود لسه مش متاح لهذا التطبيق (يظهر بعد تحديث الموقع) أو مفيش نت."))); }
+    }).start();
+  }
+
+  /**
+   * The NAYR code for an app: the circular mark, drawn on the phone by the NAYR
+   * engine from the app's own page address. It is a separate code with its own
+   * button; the QR above stays exactly as it was and the two never share a
+   * control or a picture.
+   */
+  void showNayr(final App a) {
     final String url = SITE + "a/" + shareSlug(a) + "/";
     final ImageView iv = new ImageView(this); iv.setPadding(dp(16), dp(16), dp(16), dp(8)); iv.setBackgroundColor(0xFFFFFFFF);
     final TextView note = tv(tr("بجهّز كود ناير…"), 13, SUB, false); note.setGravity(Gravity.CENTER); note.setPadding(dp(16), dp(8), dp(16), dp(8));
