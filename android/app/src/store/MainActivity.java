@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
     sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
     sp1.addView(tv("⏳ جاري تحضير الكتالوج…", 13, 0xFFE0E7FF, false));
     content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
-    new Thread(() -> { loadCatalog(); loadLists(); ui.post(() -> { loaded = true; CatSync.schedule(this); refreshInstalled(); show(); syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); afterLoad(); }); }).start();
+    new Thread(() -> { loadCatalog(); loadLists(); refreshSelfVersionBlocking(1200); ui.post(() -> { loaded = true; CatSync.schedule(this); refreshInstalled(); show(); syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); afterLoad(); }); }).start();
     pkgRx = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { if (loaded) { refreshInstalled(); refreshCurrent(); } } };
     IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REPLACED); f.addAction(Intent.ACTION_PACKAGE_REMOVED); f.addDataScheme("package");
     try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgRx, f, Context.RECEIVER_EXPORTED); else registerReceiver(pkgRx, f); } catch (Exception e) { }
@@ -495,6 +495,44 @@ public class MainActivity extends Activity {
     return false;
   }
 
+  /**
+   * The store's own latest version, read from app.json instead of the catalog:
+   * the catalog is built by the crawler and lags behind a release, so it can
+   * still say an old version after a new one is published. Called before the
+   * first screen so a fresh install never shows a stale "latest" as fact.
+   */
+  void refreshSelfVersionBlocking(int ms) {
+    try {
+      JSONObject j = new JSONObject(AutoUpd.get(curBase() + "app.json?t=" + System.currentTimeMillis(), ms));
+      applySelfVersion(j);
+    } catch (Throwable t) { }
+  }
+
+  void refreshSelfVersion() {
+    new Thread(() -> {
+      try {
+        refreshSelfVersionBlocking(12000);
+        ui.post(() -> { if (loaded && stack.isEmpty() && tab == 0) show(); });
+      } catch (Throwable t) { }
+    }).start();
+  }
+
+  boolean selfChecked = false;
+
+  void applySelfVersion(JSONObject j) {
+    String v = j.optString("version", "").trim();
+    int cut = v.indexOf(' ');
+    if (cut > 0) v = v.substring(0, cut);          // "4.37 (versionCode 47)" -> "4.37"
+    if (v.isEmpty()) return;
+    App s = byPk.get("gh:" + SELF_ID); if (s == null) s = byPk.get("gh:" + SELF_ID2);
+    if (s == null) return;
+    if (newerVer(v, s.vn)) s.vn = v;
+    if (j.optLong("size", 0) > 0) s.size = j.optLong("size");
+    String sha = j.optString("sha256", "");
+    if (!sha.isEmpty()) s.sha = sha;
+    selfChecked = true;
+  }
+
   void selfUpdate(final App self) {
     try {
       JSONObject as = new JSONObject();
@@ -508,6 +546,7 @@ public class MainActivity extends Activity {
     String curVn = "";
     try { PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0); curVn = p.versionName == null ? "" : p.versionName; } catch (Exception e) { }
     String latest = self == null ? "" : self.vn;
+    if (!latest.isEmpty() && !curVn.isEmpty() && newerVer(curVn, latest)) latest = curVn;   // never show a "latest" older than what is installed
     final boolean upd = !latest.isEmpty() && newerVer(latest, curVn);
     LinearLayout k = card();
     LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
@@ -515,7 +554,7 @@ public class MainActivity extends Activity {
     if (self != null) setIcon(iv, self); else iv.setImageBitmap(letter("store.almasdar", "كنز"));
     LinearLayout col = vbox(); col.setPadding(dp(12), 0, dp(4), 0);
     col.addView(tv("كنز — المتجر نفسه", 15, INK, true));
-    col.addView(tv("المثبّت عندك: " + (curVn.isEmpty() ? "؟" : ltr(curVn)) + (latest.isEmpty() ? "" : "  •  أحدث نسخة: " + ltr(latest)), 12, SUB, false));
+    col.addView(tv("المثبّت عندك: " + (curVn.isEmpty() ? "؟" : ltr(curVn)) + (latest.isEmpty() ? "" : "  •  " + (selfChecked ? "أحدث نسخة: " : "أحدث نسخة معروفة: ") + ltr(latest)), 12, SUB, false));
     row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
     k.addView(row);
     if (self != null) {
@@ -984,6 +1023,7 @@ public class MainActivity extends Activity {
   // Silent catalog sync. manual=true: user asked (menu), may show dialogs.
   long lastMetaRev = -1;
   void syncRemote(final boolean manual) {
+    if (manual) refreshSelfVersion();
     if (System.currentTimeMillis() - sp.getLong("missclr", 0) > 30L * 60000L) { miss.clear(); sp.edit().putLong("missclr", System.currentTimeMillis()).apply(); }
     if (syncing) return; syncing = true; loadRemote(); if (manual) { rcStatus = "جاري فحص الكتالوج…"; }
     new Thread(() -> {

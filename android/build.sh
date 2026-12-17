@@ -48,6 +48,6 @@ fi
 : "${KANZ_KEY_ALIAS:=k}"
 $BT/apksigner sign --ks "$KANZ_KS" --ks-key-alias "$KANZ_KEY_ALIAS" \
   --ks-pass "pass:$KANZ_KS_PASS" --key-pass "pass:$KANZ_KS_PASS" \
-  --out out/kanz-4.37.apk out/aligned.apk
-$BT/apksigner verify --print-certs out/kanz-4.37.apk
-ls -la out/kanz-4.37.apk
+  --out out/kanz-4.38.apk out/aligned.apk
+$BT/apksigner verify --print-certs out/kanz-4.38.apk
+ls -la out/kanz-4.38.apk
