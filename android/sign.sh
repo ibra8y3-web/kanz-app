@@ -33,7 +33,9 @@ JDK=/home/sandbox/android/jdk-17.0.11+9
 if [ -f "$REF_APK" ]; then
   REF=$("$BT/apksigner" verify --print-certs "$REF_APK" | grep -m1 "SHA-256 digest" | awk '{print $NF}')
   echo "reference APK certificate: $REF"
-  if [ "$REF" != "$KANZ_EXPECTED_SHA256" ]; then
+  # apksigner prints the digest without separators; accept either spelling.
+  norm() { echo "$1" | tr -d ':' | tr 'A-F' 'a-f'; }
+  if [ "$(norm "$REF")" != "$(norm "$KANZ_EXPECTED_SHA256")" ]; then
     echo "STOP: the expected fingerprint does not match the reference APK."
     exit 2
   fi
@@ -52,7 +54,8 @@ bash build.sh --unsigned-only
 GOT=$(grep -m1 "SHA-256 digest" out/cert.txt | awk '{print $NF}')
 echo "signed certificate SHA-256: $GOT"
 if [ -n "$KANZ_EXPECTED_SHA256" ]; then
-  if [ "$GOT" != "$KANZ_EXPECTED_SHA256" ]; then
+  norm() { echo "$1" | tr -d ':' | tr 'A-F' 'a-f'; }
+  if [ "$(norm "$GOT")" != "$(norm "$KANZ_EXPECTED_SHA256")" ]; then
     echo "STOP: this certificate is not the one the installed app is signed with."
     echo "The phone will refuse the update. Nothing was shipped."
     echo "If the backup uses another alias, list them and pick the one whose"
