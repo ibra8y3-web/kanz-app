@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
     setContentView(root); getWindow().getDecorView().setBackgroundColor(BG);
     LinearLayout sp1 = new LinearLayout(this); sp1.setOrientation(LinearLayout.VERTICAL); sp1.setGravity(Gravity.CENTER); sp1.setBackground(grad(P1, P2, 0));
     sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
+    sp1.addView(tv("⏳ جاري تحضير الكتالوج…", 13, 0xFFE0E7FF, false));
     content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
     new Thread(() -> { loadCatalog(); loadLists(); ui.post(() -> { loaded = true; CatSync.schedule(this); refreshInstalled(); show(); syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); afterLoad(); }); }).start();
     pkgRx = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { if (loaded) { refreshInstalled(); refreshCurrent(); } } };
@@ -172,7 +173,9 @@ public class MainActivity extends Activity {
       r.close();
       Collections.sort(all, (x, y) -> x.lname.compareTo(y.lname));
     } catch (Exception e) { }
-    try { loadRemote(); mergeRemote(); } catch (Exception e) { }
+    try { loadRemote(); } catch (Exception e) { }
+    try { if (rc.isEmpty()) seedFromAsset(); } catch (Exception e) { }
+    try { mergeRemote(); } catch (Exception e) { }
   }
 
   void refreshInstalled() {
@@ -914,6 +917,39 @@ public class MainActivity extends Activity {
       while ((l = r.readLine()) != null) { JSONObject x = new JSONObject(l); rc.put(x.getString("id"), x); }
       r.close();
     } catch (Exception e) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; }
+  }
+
+  /**
+   * First launch: the whole external catalog ships inside the APK, so the app
+   * shows the real total from the first second instead of a bundled part that
+   * fills in later. The bytes are the published catalog.json.gz and the parser
+   * is the sync's own, so the seed is exactly what a sync would have written.
+   * After it lands, the hourly sync only adds what is genuinely new.
+   */
+  void seedFromAsset() {
+    java.io.InputStream in = null;
+    try {
+      in = new java.util.zip.GZIPInputStream(getAssets().open("catalog.json.gz"));
+      android.util.JsonReader jr = new android.util.JsonReader(new InputStreamReader(in, "UTF-8"));
+      Map<String, JSONObject> nm = new LinkedHashMap<>(); long rev = 0; String gen = "";
+      jr.beginObject();
+      while (jr.hasNext()) {
+        String k = jr.nextName();
+        if (k.equals("apps")) {
+          jr.beginArray();
+          while (jr.hasNext()) { JSONObject x = (JSONObject) readVal(jr); Object v = x.opt("v"); x.put("vs", v == null ? "[]" : v.toString()); x.remove("v"); nm.put(x.getString("id"), x); }
+          jr.endArray();
+        } else if (k.equals("rev")) rev = jr.nextLong();
+        else if (k.equals("gen")) gen = jr.nextString();
+        else jr.skipValue();
+      }
+      jr.endObject(); jr.close();
+      if (nm.isEmpty()) return;
+      rc = nm; rcRev = rev; rcGen = gen;
+      saveRemote();
+    } catch (Throwable t) {
+      // A seed that cannot be read must not stop the app: the sync fills it in.
+    } finally { try { if (in != null) in.close(); } catch (Exception e) { } }
   }
 
   void saveRemote() throws Exception {
