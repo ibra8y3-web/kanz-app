@@ -317,6 +317,7 @@ public class MainActivity extends Activity {
     try { if (rc.isEmpty()) seedFromAsset(); } catch (Exception e) { }
     try { mergeRemote(); } catch (Exception e) { }
     try { classifyAsync(); } catch (Exception e) { }
+    try { prefetchIcons(); } catch (Exception e) { }
   }
 
   void refreshInstalled() {
@@ -475,13 +476,16 @@ public class MainActivity extends Activity {
     Bitmap b = cache.get(key);
     if (b != null) { iv.setImageBitmap(b); return; }
     iv.setImageBitmap(letter(key, name));
+    final File sf0 = storeFile(key);
+    if (sf0.isFile()) { Bitmap bm = decode(sf0); if (bm != null) { cache.put(key, bm); iv.setImageBitmap(bm); sf0.setLastModified(System.currentTimeMillis()); return; } }
     final File f0 = new File(getCacheDir(), "i_" + key.replace('/', '_').replace(':', '_') + ".png");
     if (f0.exists()) { Bitmap bm = decode(f0); if (bm != null) { cache.put(key, bm); iv.setImageBitmap(bm); } return; }
     if (url == null || !iconsOn() || miss.contains(url)) return;
     net.execute(() -> {
       String[] tryUrls;
       if (url.startsWith(BASES[0][0])) tryUrls = new String[]{url, BASES[0][1] + url.substring(BASES[0][0].length()), url};
-      else if (url.startsWith(DEF_BASE)) tryUrls = new String[]{url, ICON_OLD_BASE + url.substring(DEF_BASE.length()), OLD_BASE + url.substring(DEF_BASE.length())};
+      else if (url.startsWith(ICON_BASE)) tryUrls = new String[]{url, DEF_BASE + url.substring(ICON_BASE.length())};
+      else if (url.startsWith(DEF_BASE)) tryUrls = new String[]{url, ICON_BASE + url.substring(DEF_BASE.length())};
       else if (url.startsWith(OLD_BASE)) tryUrls = new String[]{url, DEF_BASE + url.substring(OLD_BASE.length())};
       else tryUrls = new String[]{url, url};
       for (int t = 0; t < tryUrls.length; t++) {
@@ -493,6 +497,7 @@ public class MainActivity extends Activity {
           int ss = 1; while (op.outWidth / (ss * 2) >= 128) ss *= 2; op = new BitmapFactory.Options(); op.inSampleSize = ss;
           final Bitmap bm = BitmapFactory.decodeByteArray(raw, 0, raw.length, op); if (bm == null) continue;
           try { FileOutputStream o = new FileOutputStream(f0); bm.compress(Bitmap.CompressFormat.PNG, 100, o); o.close(); } catch (Exception e) { }
+          try { FileOutputStream o2 = new FileOutputStream(sf0); o2.write(raw); o2.close(); trimStore(); } catch (Exception e) { }
           try { int at = key.indexOf('@'); if (at > 0) { String pre = "i_" + key.substring(0, at).replace('/', '_').replace(':', '_') + "@"; File[] olds = getCacheDir().listFiles(); if (olds != null) for (File of : olds) if (of.getName().startsWith(pre) && !of.getName().equals(f0.getName())) of.delete(); } } catch (Exception e) { }
           cache.put(key, bm);
           ui.post(() -> { if (key.equals(iv.getTag())) iv.setImageBitmap(bm); });
@@ -502,11 +507,100 @@ public class MainActivity extends Activity {
     });
   }
 
+  /** The icon the phone itself holds for an installed package. It cannot be wrong for something the
+   *  user actually has: no host, no catalog row and no network involved. Cached in memory and on disk,
+   *  keyed by package + versionCode, so it refreshes itself when the app updates. */
+  Bitmap deviceIcon(String pkg, long vc) {
+    if (pkg == null || pkg.isEmpty()) return null;
+    final String k = "D:" + pkg + "@" + vc;
+    Bitmap b = cache.get(k); if (b != null) return b;
+    final File f0 = new File(getCacheDir(), "d_" + pkg.replace('/', '_').replace(':', '_') + "@" + vc + ".png");
+    if (f0.exists()) { Bitmap bm = decode(f0); if (bm != null) { cache.put(k, bm); return bm; } }
+    try {
+      android.graphics.drawable.Drawable d = getPackageManager().getApplicationIcon(pkg);
+      int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 96, h = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 96;
+      Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+      Canvas cv = new Canvas(bm); d.setBounds(0, 0, w, h); d.draw(cv);
+      try { FileOutputStream o = new FileOutputStream(f0); bm.compress(Bitmap.CompressFormat.PNG, 100, o); o.close(); } catch (Exception e) { }
+      cache.put(k, bm); return bm;
+    } catch (Exception e) { return null; }
+  }
+
+  /** the network icon a catalog app would ask for, kept in one place */
+  String iconUrlFor(App a) {
+    return a.gh != null ? (a.icon == null || a.icon.isEmpty() ? null : a.icon) : a.icon.isEmpty() ? ICON_BASE + "icons/fd_" + a.pk.replaceAll("[^A-Za-z0-9._-]", "_") + ".webp" : (a.repo >= 0 && a.repo < BASES.length ? BASES[a.repo][0] : BASES[0][0]) + a.icon.replaceFirst("^/", "");
+  }
+
+  /** a row whose package is installed takes its icon from the device first, then the network, then the letter */
+  void setIcon(final ImageView iv, final String key, final String name, final String url, final String pkg, final long vc) {
+    iv.setTag(key);
+    if (pkg != null && !pkg.isEmpty()) {
+      Bitmap db = deviceIcon(pkg, vc);
+      if (db != null) { iv.setImageBitmap(db); return; }
+    }
+    setIcon(iv, key, name, url);
+  }
+
   void setIcon(ImageView iv, App a) {
-    String url = a.gh != null ? (a.icon.isEmpty() ? null : a.icon) : a.icon.isEmpty() ? curBase() + "icons/fd_" + a.pk.replaceAll("[^A-Za-z0-9._-]", "_") + ".webp" : (a.repo >= 0 && a.repo < BASES.length ? BASES[a.repo][0] : BASES[0][0]) + a.icon.replaceFirst("^/", "");
+    String url = iconUrlFor(a);
+    if (installed.containsKey(a.pk) || isInstalled(a)) { Bitmap db = deviceIcon(a.pk, a.vc); if (db != null) { iv.setTag(a.pk); iv.setImageBitmap(db); return; } }
     String vtag = a.vc > 0 ? String.valueOf(a.vc) : (a.vn == null ? "" : a.vn.trim());
     vtag = vtag.replaceAll("[^A-Za-z0-9._-]", "");
     setIcon(iv, a.pk + (vtag.isEmpty() ? "" : "@" + vtag), a.name, url);
+  }
+
+  // ================= icons kept on the phone =================
+  /** Icons live in the app's own files dir, not the cache the system may clear: once an icon is
+   *  downloaded it stays and paints with no network. Capped, least-recently-used goes first. */
+  static final int ICON_STORE_MAX = 3000;
+  File iconStore() { File d = new File(getFilesDir(), "icons"); if (!d.isDirectory()) d.mkdirs(); return d; }
+  File storeFile(String key) { return new File(iconStore(), "i_" + key.replace('/', '_').replace(':', '_') + ".webp"); }
+  void trimStore() {
+    try {
+      File[] fs = iconStore().listFiles(); if (fs == null || fs.length <= ICON_STORE_MAX) return;
+      java.util.Arrays.sort(fs, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
+      for (int i = 0; i < fs.length - ICON_STORE_MAX; i++) fs[i].delete();
+    } catch (Exception e) { }
+  }
+  /** the bytes of an icon, from the first host that really answers with an image */
+  byte[] fetchIconBytes(String url) {
+    if (url == null || url.isEmpty()) return null;
+    List<String> cands = new ArrayList<>();
+    if (url.startsWith(ICON_BASE)) { cands.add(url); cands.add(DEF_BASE + url.substring(ICON_BASE.length())); }
+    else if (url.startsWith(DEF_BASE)) { cands.add(url); cands.add(ICON_BASE + url.substring(DEF_BASE.length())); }
+    else if (url.startsWith(OLD_BASE)) { cands.add(url); cands.add(DEF_BASE + url.substring(OLD_BASE.length())); }
+    else { cands.add(url); }
+    for (String u : cands) {
+      try {
+        HttpURLConnection cn = (HttpURLConnection) new URL(u).openConnection(); cn.setConnectTimeout(12000); cn.setReadTimeout(15000);
+        cn.setRequestProperty("User-Agent", "Kanz-Store");
+        if (cn.getResponseCode() != 200) continue;
+        InputStream in = cn.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) bo.write(b, 0, n); in.close();
+        byte[] raw = bo.toByteArray(); if (raw.length < 100 || raw[0] == '<') continue;
+        BitmapFactory.Options op = new BitmapFactory.Options(); op.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(raw, 0, raw.length, op);
+        if (op.outWidth <= 0) continue;
+        return raw;
+      } catch (Exception e) { }
+    }
+    return null;
+  }
+  /** fills the store in the background after a sync: a small batch, one at a time, never on the UI thread */
+  void prefetchIcons() {
+    if (!iconsOn()) return;
+    net.execute(() -> {
+      int n = 0;
+      try {
+        for (App a : all) {
+          if (n >= 60) break;
+          String vtag = a.vc > 0 ? String.valueOf(a.vc) : (a.vn == null ? "" : a.vn.trim().replaceAll("[^A-Za-z0-9._-]", ""));
+          String k = a.pk + (vtag.isEmpty() ? "" : "@" + vtag);
+          File sf = storeFile(k); if (sf.isFile() && sf.length() > 100) continue;
+          byte[] b = fetchIconBytes(iconUrlFor(a)); if (b == null) continue;
+          try { FileOutputStream o = new FileOutputStream(sf); o.write(b); o.close(); n++; } catch (Exception e) { }
+        }
+        trimStore();
+      } catch (Exception e) { }
+    });
   }
 
   Bitmap decode(File f) { BitmapFactory.Options op = new BitmapFactory.Options(); op.inSampleSize = 2; return BitmapFactory.decodeFile(f.getPath(), op); }
@@ -525,9 +619,12 @@ public class MainActivity extends Activity {
     return genericRow(key, name, line2, line3, pillTxt, pillFg, pillBg, iconUrl, null);
   }
   View genericRow(String key, String name, String line2, String line3, String pillTxt, int pillFg, int pillBg, String iconUrl, View action) {
+    return genericRow(key, name, line2, line3, pillTxt, pillFg, pillBg, iconUrl, action, null, 0);
+  }
+  View genericRow(String key, String name, String line2, String line3, String pillTxt, int pillFg, int pillBg, String iconUrl, View action, String pkg, long vc) {
     FrameLayout w = new FrameLayout(this); w.setPadding(dp(10), dp(3), dp(10), dp(3));
     LinearLayout row = new LinearLayout(this); row.setPadding(dp(10), dp(8), dp(10), dp(8)); row.setGravity(Gravity.CENTER_VERTICAL); row.setBackground(bg(CARD, 18)); row.setElevation(dp(1));
-    ImageView iv = new ImageView(this); row.addView(iv, new LinearLayout.LayoutParams(dp(40), dp(40))); setIcon(iv, key, name, iconUrl);
+    ImageView iv = new ImageView(this); row.addView(iv, new LinearLayout.LayoutParams(dp(40), dp(40))); setIcon(iv, key, name, iconUrl, pkg, vc);
     LinearLayout col = vbox(); col.setPadding(dp(10), 0, dp(6), 0);
     TextView t1 = tv(name, 14, INK, true); t1.setSingleLine(true); t1.setEllipsize(TextUtils.TruncateAt.END);
     TextView t2 = tv(line2, 12, SUB, false); t2.setMaxLines(1); t2.setEllipsize(TextUtils.TruncateAt.END);
@@ -790,7 +887,11 @@ public class MainActivity extends Activity {
       if (!sh) continue;
       String t; int fg, bgc;
       if (st == 5) { t = "⏰ في انتظار الواي فاي"; fg = WARN; bgc = WARNBG; } else if (st == 1) { t = "⏳ جاري التحميل"; fg = BLUE; bgc = BLUEBG; } else if (st == 2) { t = "تم التحميل"; fg = BLUE; bgc = BLUEBG; } else if (st == 3) { t = "✓ مثبّت"; fg = OK; bgc = OKBG; } else { t = "فشل"; fg = RED; bgc = ERRBG; }
-      View v = genericRow(r.key, r.name, r.gh || r.sub == null ? "" : r.sub, r.gh ? "من مصدر إضافي" : "من المتجر", t, fg, bgc, null, downloadRowAction(r));
+      App rowApp = byPk.get(r.key);
+      String rowIcon = rowApp != null ? iconUrlFor(rowApp) : null;
+      String rowPkg = st == 3 ? (r.pkg != null && !r.pkg.isEmpty() ? r.pkg : (r.gh ? null : r.key)) : null;
+      long rowVc = rowApp != null ? rowApp.vc : 0;
+      View v = genericRow(r.key, r.name, r.gh || r.sub == null ? "" : r.sub, r.gh ? "من مصدر إضافي" : "من المتجر", t, fg, bgc, rowIcon, downloadRowAction(r), rowPkg, rowVc);
       v.setOnClickListener(x -> { if (r.gh) { loadRemote(); if (rc.containsKey(r.key.substring(3))) openRemoteApp(r.key.substring(3)); else ghOpen(r.key.substring(3), null); } else { App a = byPk.get(r.key); if (a != null) openDetail(a); } });
       list.addView(v); n++;
     }
@@ -864,7 +965,9 @@ public class MainActivity extends Activity {
     else if (fileReady) { final File f = new File(r.file); b = pbtn("تثبيت الآن (تم تحميله)", BLUE); b.setOnClickListener(v -> { if (!canInstall()) return; review(a.pk); }); }
     else { b = pbtn("تحميل وتثبيت  (" + mb(a.size) + ")", PRIMARY); b.setOnClickListener(v -> startDownload(a)); }
     c.addView(b, lp(-1, 54, 0, 10, 0, 0));
-    extraButtons(c, a, busy, in != null, upd);
+    { List<String> us = new ArrayList<>(); String f0 = a.apk; if (topVc(a) > a.vc) f0 = a.pk + "_" + topVc(a) + ".apk";
+      if (!f0.isEmpty()) for (String bs : BASES[a.repo]) us.add(bs + f0);
+      appActions(c, a, busy, in != null, upd, us, f0, a.sha, false, null); }
     if (in != null && !upd) { TextView iv2 = tv("المثبّت عندك: " + in.vn, 12, SUB, false); iv2.setPadding(dp(4), dp(6), 0, 0); c.addView(iv2); }
 
     if (!a.desc.isEmpty()) descCard(c, a.pk, a.desc + (a.desc.length() >= 320 ? "…" : ""), true);
@@ -877,14 +980,6 @@ public class MainActivity extends Activity {
     String af = afText(a.af);
     if (!af.isEmpty()) { TextView w = tv(af, 13, WARN, false); w.setPadding(dp(14), dp(10), dp(14), dp(10)); w.setBackground(bg(WARNBG, 14)); c.addView(w, lp(-1, -2, 0, 10, 0, 0)); }
 
-    final Button fav = obtn(favs.contains(a.pk) ? "⭐ في المفضلة (اضغط للإزالة)" : "☆ أضف للمفضلة");
-    fav.setOnClickListener(v -> { if (favs.contains(a.pk)) favs.remove(a.pk); else favs.add(a.pk); sp.edit().putStringSet("favs", new HashSet<>(favs)).apply(); fav.setText(tr(favs.contains(a.pk) ? "⭐ في المفضلة (اضغط للإزالة)" : "☆ أضف للمفضلة")); });
-    c.addView(fav, lp(-1, 46, 0, 10, 0, 0));
-    if (in != null) { Button un = obtn("🗑 إلغاء التثبيت"); un.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pk)))); c.addView(un, lp(-1, 46, 0, 8, 0, 0)); }
-    if (!a.web.isEmpty()) c.addView(link("🌐 موقع التطبيق", a.web), lp(-1, 46, 0, 8, 0, 0));
-    if (!a.src.isEmpty()) c.addView(link("💻 الكود المصدري", a.src), lp(-1, 46, 0, 8, 0, 0));
-    Button sh = obtn("↗ مشاركة"); sh.setOnClickListener(v -> { Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, shareText(a)); startActivity(Intent.createChooser(i, "مشاركة")); });
-    c.addView(sh, lp(-1, 46, 0, 8, 0, 0));
   }
 
   Button link(String t, final String u) { Button b = obtn(t); b.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { } }); return b; }
@@ -1052,7 +1147,12 @@ public class MainActivity extends Activity {
       }
     }
     { App inCat = byPk.get("gh:" + full);
-      if (inCat != null) c.addView(link("🌐 صفحة التطبيق في كنز", SITE + "a/" + shareSlug(inCat) + "/"), lp(-1, 46, 0, 14, 0, 0)); }
+      List<String> us = new ArrayList<>();
+      if (rel != null) { JSONArray as2 = rel.optJSONArray("assets"); for (int i = 0; as2 != null && i < as2.length(); i++) { JSONObject o2 = as2.optJSONObject(i); if (o2 != null && o2.optString("name").toLowerCase(Locale.ROOT).endsWith(".apk")) { us.add(o2.optString("browser_download_url")); break; } } }
+      App target = inCat;
+      if (target == null) { target = new App(); target.pk = "gh:" + full; target.gh = info != null ? info : new JSONObject(); try { if (!target.gh.has("id")) target.gh.put("id", full); } catch (Exception e) { } target.name = full.substring(full.indexOf('/') + 1); target.sum = ""; target.repo = REPO_NAMES.length - 1; target.ok = true; }
+      appActions(c, target, downloading.contains("gh:" + full), false, false, us, us.isEmpty() ? "" : "a.apk", "", true, null);
+    }
   }
 
   static String ltr(String t) { return t == null || t.isEmpty() ? t : "\u2066" + t + "\u2069"; }
@@ -1061,7 +1161,7 @@ public class MainActivity extends Activity {
     if (full.equals(SELF_ID) || full.equals(SELF_ID2)) {   // the store's own APK: always use the fresh hash/size from app.json (the catalog can lag behind a new upload)
       new Thread(() -> {
         JSONObject use = a;
-        for (String base : catBases()) {
+        for (String base : shareBases()) {
           try { JSONObject j = new JSONObject(AutoUpd.get(base + "app.json?t=" + System.currentTimeMillis(), 12000)); JSONObject b = new JSONObject(a.toString()); b.put("digest", "sha256:" + j.getString("sha256")); b.put("size", j.optLong("size")); b.put("browser_download_url", base + j.optString("file", "kanz.apk") + "?t=" + System.currentTimeMillis()); use = b; sp.edit().putString("catbase_ok", base).apply(); break; } catch (Exception e) { }
         }
         final JSONObject fu = use; ui.post(() -> ghDownload2(full, fu));
@@ -1077,9 +1177,15 @@ public class MainActivity extends Activity {
 
   // ======== Kanz remote catalog (built by the crawler in the user's catalog repo) ========
   static final String DEF_BASE = "https://kanz-store.pages.dev/";
+  /* the same published files, served straight from the repo: first source for the catalog,
+     the delta and the lite patches. The share host stays as the fallback. */
+  static final String CAT_BASE = "https://raw.githubusercontent.com/ibra8y3-web/kanz/main/docs/";
   static final String OLD_BASE = "https://kanz-store.pages.dev/";
   /* the icon files are published on the GitHub Pages copy of the site, not on the
      Cloudflare copy: Cloudflare answers a missing /icons/*.webp with its HTML page. */
+  /* icons are served by the main site (GitHub Pages); the share host has no icon files and answers
+     a missing path with its own HTML page, so it is only a fallback. */
+  static final String ICON_BASE = "https://ibra8y3-web.github.io/kanz/";
   static final String ICON_OLD_BASE = "https://ibra8y3-web.github.io/kanz/";
   static final String SELF_ID = "ibra8y3-web/kanz-catalog";
   static final String SELF_ID2 = "ibra8y3-web/kanz";
@@ -1090,6 +1196,13 @@ public class MainActivity extends Activity {
     String over = sp.getString("catbase", "");
     if (!over.isEmpty()) { if (!over.endsWith("/")) over += "/"; return new String[]{over}; }
     LinkedHashSet<String> s = new LinkedHashSet<>();
+    s.add(CAT_BASE);
+    for (String b : shareBases()) s.add(b);
+    return s.toArray(new String[0]);
+  }
+  /** the share host chain: what the site, the share links and the APK download use */
+  String[] shareBases() {
+    LinkedHashSet<String> s = new LinkedHashSet<>();
     s.add(sp.getString("catbase_ok", DEF_BASE)); s.add(DEF_BASE); s.add(OLD_BASE);
     return s.toArray(new String[0]);
   }
@@ -1097,7 +1210,7 @@ public class MainActivity extends Activity {
   byte[] httpBytesAny(String rel) throws IOException {
     IOException err = null;
     for (String b : catBases()) {
-      try { byte[] r = httpBytes(b + rel); sp.edit().putString("catbase_ok", b).apply(); return r; }
+      try { byte[] r = httpBytes(b + rel); if (!CAT_BASE.equals(b)) sp.edit().putString("catbase_ok", b).apply(); return r; }
       catch (IOException e) { err = e; }
     }
     throw err == null ? new IOException("no catalog base") : err;
@@ -1106,14 +1219,19 @@ public class MainActivity extends Activity {
 
   void loadRemote() {
     if (rc != null) return; rc = new LinkedHashMap<>(); rcRev = 0; rcGen = "";
-    try { new File(getFilesDir(), "rc2.jsonl").delete(); } catch (Exception e) { }
+    boolean ok = false;
     try {
-      File f = new File(getFilesDir(), "rc2.jsonl"); if (!f.exists()) return;
-      BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"), 1 << 16);
-      String l = r.readLine(); JSONObject h = new JSONObject(l); rcRev = h.optLong("rev"); rcGen = h.optString("gen");
-      while ((l = r.readLine()) != null) { JSONObject x = new JSONObject(l); rc.put(x.getString("id"), x); }
-      r.close();
-    } catch (Exception e) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; }
+      File f = new File(getFilesDir(), "rc2.jsonl");
+      if (f.isFile() && f.length() > 0) {
+        BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"), 1 << 16);
+        String l = r.readLine();
+        if (l == null) throw new IOException("empty");
+        JSONObject h = new JSONObject(l); rcRev = h.optLong("rev"); rcGen = h.optString("gen");
+        while ((l = r.readLine()) != null) { if (l.trim().isEmpty()) continue; JSONObject x = new JSONObject(l); rc.put(x.getString("id"), x); }
+        r.close(); ok = !rc.isEmpty();
+      }
+    } catch (Exception e) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; ok = false; }
+    if (!ok) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; try { new File(getFilesDir(), "rc2.jsonl").delete(); } catch (Exception e) { } }
   }
 
   /**
@@ -1247,7 +1365,7 @@ public class MainActivity extends Activity {
       // prefer the file matching the phone's ABI inside the latest tag
       for (int i = 0; i < vs.length(); i++) { JSONArray v = vs.optJSONArray(i); if (v.optString(0).equals(v0.optString(0)) && v.optString(2).toLowerCase(Locale.ROOT).contains(abi)) { v0 = v; break; } }
       App a = new App(); String id = o.optString("id"); a.pk = "gh:" + id; a.gh = o; a.name = o.optString("n"); a.sum = o.optString("d"); a.lic = o.optString("l"); a.apk = ""; a.sha = v0.optString(4);
-      a.size = v0.optLong(3); a.vn = v0.optString(0); a.vc = 0; a.icon = o.optInt("ic") == 1 ? curBase() + "icons/" + id.replaceAll("[^A-Za-z0-9._-]", "_") + ".webp" : ""; a.af = ""; a.web = o.optString("u"); a.src = o.optString("h"); a.repo = REPO_NAMES.length - 1; a.desc = a.sum; a.minSdk = 0;
+      a.size = v0.optLong(3); a.vn = v0.optString(0); a.vc = 0; a.icon = o.optInt("ic") == 1 ? ICON_BASE + "icons/" + id.replaceAll("[^A-Za-z0-9._-]", "_") + ".webp" : ""; a.af = ""; a.web = o.optString("u"); a.src = o.optString("h"); a.repo = REPO_NAMES.length - 1; a.desc = a.sum; a.minSdk = 0;
       Integer c = ci.get(o.optString("c")); int cc = c == null ? other : c; a.cats = new int[]{cc};
       a.upd = ts(v0.optString(1)); long ad = a.upd; for (int i = 0; i < vs.length(); i++) ad = Math.min(ad, ts(vs.optJSONArray(i).optString(1))); a.added = Math.max(ad, ts(o.optString("add")) > 0 ? Math.min(ts(o.optString("add")), a.upd) : ad);
       a.lname = a.name.toLowerCase(Locale.ROOT); a.lsum = a.sum.toLowerCase(Locale.ROOT);
@@ -1280,6 +1398,14 @@ public class MainActivity extends Activity {
     detailFill = () -> remoteFill(a); detailFill.run(); push(pg);
   }
 
+  App ghApp(JSONObject o, String key) {
+    App ga = new App(); ga.pk = key; ga.gh = o; ga.name = o.optString("n"); ga.sum = o.optString("d");
+    ga.lic = o.optString("l"); ga.web = o.optString("u"); ga.src = ""; ga.apk = ""; ga.sha = ""; ga.vn = "";
+    ga.repo = REPO_NAMES.length - 1; ga.desc = ga.sum; ga.minSdk = 0; ga.ok = true;
+    ga.cats = new int[]{Math.max(0, cats.length - 1)}; ga.lname = ga.name.toLowerCase(Locale.ROOT); ga.lsum = ga.sum.toLowerCase(Locale.ROOT);
+    return ga;
+  }
+
   void remoteFill(final JSONObject a) {
     LinearLayout c = detailBox; c.removeAllViews(); final String id = a.optString("id"), key = "gh:" + id; final String host = a.optString("h");
     TextView w = tv("⚠ غير مُراجَع يدويًا. متفحّص آليًا (ترخيص مفتوح + بصمة) لكن مش مراجَع بواسطتنا. ثبّت بس لو بتثق في المطوّر.", 13, WARN, false); w.setPadding(dp(14), dp(10), dp(14), dp(10)); w.setBackground(bg(WARNBG, 14)); c.addView(w);
@@ -1294,7 +1420,18 @@ public class MainActivity extends Activity {
     final boolean busy = downloading.contains(key); dlBar.setVisibility(busy ? View.VISIBLE : View.GONE); if (busy) { String m = dlMsg.get(key); dlText.setText(tr(m == null ? "" : m)); Integer p = dlProg.get(key); dlBar.setProgress(p == null ? 0 : p); }
     Rec r = recs.get(key);
     if (r != null && r.state == 3) { c.addView(pill("✅ مثبّت عندك", OK, OKBG), lp(-2, -2, 0, 6, 0, 4)); if (r.pkg != null) { final String pk = r.pkg; Button op = pbtn("فتح التطبيق", OK); op.setOnClickListener(v -> { Intent i = getPackageManager().getLaunchIntentForPackage(pk); if (i != null) startActivity(i); }); c.addView(op, lp(-1, 50, 0, 6, 0, 6)); } }
-    { final App ga = byPk.get(key); if (ga != null) addShare(c, ga); }
+    { final App ga = byPk.get(key);
+      JSONArray v0 = vs.optJSONArray(0);
+      final String file0 = v0 == null ? "" : v0.optString(2), sha0 = v0 == null ? "" : v0.optString(4), url0 = v0 == null ? "" : v0.optString(5);
+      List<String> us = new ArrayList<>(); if (!url0.isEmpty()) us.add(url0);
+      if (v0 != null && !url0.isEmpty()) {
+        Button pb = pbtn((r != null && r.state == 3 ? "فتح التطبيق" : "تحميل وتثبيت") + (v0.optLong(3) > 0 ? "  (" + mb(v0.optLong(3)) + ")" : ""), PRIMARY);
+        pb.setOnClickListener(x -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url0); as.put("name", file0); as.put("size", v0.optLong(3)); as.put("digest", "sha256:" + sha0); as.put("tag", v0.optString(0)); ghDownload(id, as); } catch (Exception ex) { } });
+        c.addView(pb, lp(-1, 54, 0, 10, 0, 0));
+      }
+      App target = ga != null ? ga : ghApp(a, key);
+      appActions(c, target, busy, r != null && r.state == 3, false, us, file0, sha0, true, vs);
+    }
     TextView hh = tv("سجل النسخ (" + nv + ") — كل النسخ القديمة محفوظة", 15, PRIMARY, true); hh.setPadding(0, dp(14), 0, dp(4)); c.addView(hh);
     String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0].toLowerCase(Locale.ROOT) : "";
     for (int i = 0; vs != null && i < vs.length(); i++) {
@@ -1309,7 +1446,6 @@ public class MainActivity extends Activity {
         .setPositiveButton("تحميل", (d2, q) -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url); as.put("name", file); as.put("size", size); as.put("digest", "sha256:" + sha); as.put("tag", tag); ghDownload(id, as); } catch (Exception ex) { } }).setNegativeButton("إلغاء", null).show());
       cd.addView(b, lp(-1, 46, 0, 8, 0, 0)); c.addView(cd, lp(-1, -2, 0, 8, 0, 0));
     }
-    c.addView(link("🌐 صفحة التطبيق في كنز", SITE + "a/" + shareSlug(byPk.get("gh:" + id)) + "/"), lp(-1, 46, 0, 14, 0, 0));
   }
 
   // ===== background source search, merged into the normal search results =====
@@ -1844,6 +1980,7 @@ public class MainActivity extends Activity {
   // ================= v4: screenshots =================
   void shotsBlock(final LinearLayout c, final App a) {
     final Button b = obtn("🖼 لقطات الشاشة"); final LinearLayout holder = vbox();
+    if (a.gh != null) { b.setText("🖼 لقطات الشاشة — " + tr("مفيش")); b.setTextColor(SUB); b.setEnabled(false); c.addView(b, lp(-1, 46, 0, 8, 0, 0)); c.addView(holder); return; }
     b.setOnClickListener(v -> {
       if (metered()) new TB(this).setMessage("اللقطات بتتنزّل من النت (حوالي 1-3 MB) وأنت على بيانات الموبايل. تكمل؟").setPositiveButton("تحميل", (d, w) -> loadShots(a, holder, b)).setNegativeButton("لا", null).show();
       else loadShots(a, holder, b);
@@ -1996,6 +2133,85 @@ public class MainActivity extends Activity {
       Button b = obtn("📚 " + L[0]); b.setOnClickListener(x -> openList(L)); c.addView(b, lp(-1, 44, 0, 6, 0, 0)); }
   }
 
+  /** A button that says plainly there is nothing behind it, instead of disappearing. */
+  Button noneBtn(String label) { Button b = obtn(label + " — " + tr("مفيش")); b.setEnabled(false); b.setTextColor(SUB); return b; }
+
+  /** THE list. Every app page draws exactly these, in this order, for every app, now and for apps
+   *  that arrive later: the same code path is the only thing that builds an app page.
+   *  Missing data never removes a button; the label says what is missing and the button is inert.
+   *  Only a genuinely binary state changes the primary label (فتح التطبيق / تحميل وتثبيت / تحديث)
+   *  and only an installed app shows إلغاء التثبيت. */
+  void appActions(final LinearLayout c, final App a, final boolean busy, final boolean inst, final boolean upd,
+                  final List<String> urls, final String file, final String sha, final boolean gh, final JSONArray ghVers) {
+    Button b1 = obtn("↗ " + tr("مشاركة التطبيق")); b1.setOnClickListener(v -> shareApp(a)); c.addView(b1, lp(-1, 44, 0, 8, 0, 0));
+    Button b2 = obtn("▦ " + tr("اعرض QR للتطبيق")); b2.setOnClickListener(v -> showQr(a)); c.addView(b2, lp(-1, 44, 0, 8, 0, 0));
+    Button b3 = obtn("◉ " + tr("اعرض كود ناير")); b3.setOnClickListener(v -> showNayr(a)); c.addView(b3, lp(-1, 44, 0, 8, 0, 0));
+
+    final List<App> same = sameDev(a);
+    if (same.size() >= 2) { Button d = obtn("👤 " + tr("تطبيقات تانية لنفس المطوّر") + " (" + same.size() + ")"); d.setOnClickListener(v -> push(listPage(devKey(a), same, false, ""))); c.addView(d, lp(-1, 44, 0, 8, 0, 0)); }
+    else c.addView(noneBtn("👤 " + tr("تطبيقات تانية لنفس المطوّر")), lp(-1, 44, 0, 8, 0, 0));
+
+    final boolean canFile = urls != null && !urls.isEmpty() && file != null && !file.isEmpty();
+    Button w = obtn("⏰ " + tr("نزّله لما أكون على واي فاي"));
+    if (canFile && !busy && (!inst || upd)) w.setOnClickListener(v -> { if (!canInstall()) return; enqueue(a.pk, a.name, a.sum, gh, urls, file.replace('/', '_'), sha, true, false, ""); });
+    else if (!canFile) { w.setEnabled(false); w.setTextColor(SUB); w.setText("⏰ " + tr("نزّله لما أكون على واي فاي") + " — " + tr("مفيش ملف")); }
+    else w.setEnabled(false);
+    c.addView(w, lp(-1, 44, 0, 8, 0, 0));
+
+    Button bag = obtn("🎒 " + tr("ضيفه لشنطة الأوفلاين"));
+    if (canFile && !busy && (!inst || upd) && LiteUI.on(this)) bag.setOnClickListener(v -> LiteUI.addToBag(this, a.pk, a.pk, a.name, sha, file.replace('/', '_'), urls, ""));
+    else if (!canFile) { bag.setEnabled(false); bag.setTextColor(SUB); bag.setText("🎒 " + tr("ضيفه لشنطة الأوفلاين") + " — " + tr("مفيش ملف")); }
+    else bag.setEnabled(false);
+    c.addView(bag, lp(-1, 44, 0, 8, 0, 0));
+
+    Button vp = obtn("📜 " + tr("الإصدارات السابقة (تثبيت نسخة قديمة)"));
+    if (gh) vp.setOnClickListener(x -> push(ghVersionsPage(a, ghVers))); else vp.setOnClickListener(x -> versionsPage(a));
+    c.addView(vp, lp(-1, 44, 0, 8, 0, 0));
+
+    shotsBlock(c, a);
+    if (gh) { Button cm0 = obtn("⚖ " + tr("قارن مع تطبيق آخر")); cm0.setOnClickListener(x -> pickApp("اختار تطبيق للمقارنة", o -> push(comparePage(a, o)))); c.addView(cm0, lp(-1, 44, 0, 8, 0, 0)); }
+    else { Button cm = obtn("⚖ " + tr("قارن مع تطبيق آخر")); cm.setOnClickListener(x -> pickApp("اختار تطبيق للمقارنة", o -> push(comparePage(a, o)))); c.addView(cm, lp(-1, 44, 0, 8, 0, 0)); }
+
+    altBlock(c, a);
+
+    final Button fav = obtn(favs.contains(a.pk) ? "⭐ في المفضلة (اضغط للإزالة)" : "☆ أضف للمفضلة");
+    fav.setOnClickListener(v -> { if (favs.contains(a.pk)) favs.remove(a.pk); else favs.add(a.pk); sp.edit().putStringSet("favs", new HashSet<>(favs)).apply(); fav.setText(tr(favs.contains(a.pk) ? "⭐ في المفضلة (اضغط للإزالة)" : "☆ أضف للمفضلة")); });
+    c.addView(fav, lp(-1, 46, 0, 8, 0, 0));
+
+    if (inst) { Button un = obtn("🗑 إلغاء التثبيت"); un.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pk)))); c.addView(un, lp(-1, 46, 0, 8, 0, 0)); }
+
+    if (!a.web.isEmpty()) c.addView(link("🌐 موقع التطبيق", a.web), lp(-1, 46, 0, 8, 0, 0));
+    else c.addView(noneBtn("🌐 موقع التطبيق"), lp(-1, 46, 0, 8, 0, 0));
+    if (!a.src.isEmpty()) c.addView(link("💻 الكود المصدري", a.src), lp(-1, 46, 0, 8, 0, 0));
+    else c.addView(noneBtn("💻 الكود المصدري"), lp(-1, 46, 0, 8, 0, 0));
+    c.addView(link("🌐 صفحة التطبيق في كنز", SITE + "a/" + shareSlug(a) + "/"), lp(-1, 46, 0, 8, 0, 0));
+    Button sh2 = obtn("↗ " + tr("مشاركة")); sh2.setOnClickListener(v -> { Intent i2 = new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, shareText(a)); startActivity(Intent.createChooser(i2, tr("مشاركة"))); });
+    c.addView(sh2, lp(-1, 46, 0, 8, 0, 0));
+  }
+
+  /** the version list of a GitHub-half app, reachable from the same button every app page has */
+  View ghVersionsPage(final App a, JSONArray vs) {
+    LinearLayout pg = page(); pg.addView(topBar("الإصدارات السابقة", a.name, true));
+    ScrollView sv = new ScrollView(this); LinearLayout box = vbox(); box.setPadding(dp(14), dp(10), dp(14), dp(24)); sv.addView(box);
+    pg.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+    final String id = a.gh != null ? a.gh.optString("id") : "";
+    if (vs == null || vs.length() == 0) box.addView(tv("مفيش إصدارات سابقة للتطبيق ده.", 13, SUB, false));
+    else for (int i = 0; i < vs.length(); i++) {
+      JSONArray v = vs.optJSONArray(i); if (v == null) continue;
+      final String tag = v.optString(0), date = v.optString(1), file = v.optString(2), sha = v.optString(4), url = v.optString(5); final long size = v.optLong(3);
+      LinearLayout cd = card();
+      cd.addView(tv(tag + (i == 0 ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
+      cd.addView(tv(file + "\n" + (size > 0 ? mb(size) : "الحجم غير معروف") + (v.optInt(7) == 1 ? "  •  تجريبية" : "") + (v.optInt(8) == 1 ? "  •  اتشالت من المصدر" : ""), 12, SUB, false));
+      TextView hs = tv("SHA-256: " + sha.substring(0, Math.min(20, sha.length())) + "… (اضغط مطوّلًا للنسخ)", 11, SUB, false); hs.setTextDirection(View.TEXT_DIRECTION_LTR);
+      hs.setOnLongClickListener(x -> { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("sha256", sha)); mk("اتنسخت البصمة كاملة", Toast.LENGTH_SHORT).show(); return true; }); cd.addView(hs);
+      Button b = pbtn("تحميل النسخة دي" + (size > 0 ? " (" + mb(size) + ")" : ""), i == 0 ? PRIMARY : SUB);
+      final int idx = i;
+      b.setOnClickListener(x -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url); as.put("name", file); as.put("size", size); as.put("digest", "sha256:" + sha); as.put("tag", tag); ghDownload(id, as); } catch (Exception ex) { } });
+      cd.addView(b, lp(-1, 46, 0, 8, 0, 0)); box.addView(cd, lp(-1, -2, 0, 8, 0, 0));
+    }
+    return pg;
+  }
+
   void extraButtons(LinearLayout c, final App a, boolean busy, boolean inst, boolean upd) {
     addShare(c, a);
     if (!busy && (!inst || upd) && a.ok) { Button w = obtn("⏰ نزّله لما أكون على واي فاي"); w.setOnClickListener(v -> startDownload(a, true)); c.addView(w, lp(-1, 44, 0, 8, 0, 0)); }
@@ -2092,7 +2308,7 @@ public class MainActivity extends Activity {
         case 6: exportList(); break;
         case 7: importList(); break;
         case 8: sp.edit().putInt("iconmode", (sp.getInt("iconmode", 1) + 1) % 3).apply(); mk(icm[sp.getInt("iconmode", 1)], Toast.LENGTH_SHORT).show(); show(); break;
-        case 9: { File[] fs = getCacheDir().listFiles(); if (fs != null) for (File f : fs) f.delete(); cache.evictAll(); show(); break; }
+        case 9: { File[] fs = getCacheDir().listFiles(); if (fs != null) for (File f : fs) f.delete(); File[] st = iconStore().listFiles(); if (st != null) for (File f : st) f.delete(); cache.evictAll(); show(); break; }
         case 10: { File[] fs = new File(getExternalFilesDir(null), "dl").listFiles(); if (fs != null) for (File f : fs) f.delete(); for (Rec r : new ArrayList<>(recs.values())) if (r.state == 2 || r.state == 4) recs.remove(r.key); saveRecs(); show(); break; }
         case 11: syncRemote(true); break;
         case 12: devDialog(); break;

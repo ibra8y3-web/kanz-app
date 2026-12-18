@@ -27,7 +27,7 @@ final class LiteUI {
     String tail = "-" + newSha.substring(0, 12) + "-" + oldSha.substring(0, 12) + ".patch";
     String base = keyOf(appId);
     String[] cands = base.startsWith("fdroid_") ? new String[]{base} : new String[]{base, "fdroid_" + base};
-    String[] hosts = {m.catBase() + "p/", "https://ibra8y3-web.github.io/kanz/p/"};
+    String[] hosts = {MainActivity.CAT_BASE + "p/", m.catBase() + "p/", "https://ibra8y3-web.github.io/kanz/p/"};
     for (String c : cands) {
       File f = new File(dir, c + tail);
       if (f.isFile() && f.length() > 0) {
