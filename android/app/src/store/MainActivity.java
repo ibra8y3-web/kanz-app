@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
     setContentView(root); getWindow().getDecorView().setBackgroundColor(BG);
     LinearLayout sp1 = new LinearLayout(this); sp1.setOrientation(LinearLayout.VERTICAL); sp1.setGravity(Gravity.CENTER); sp1.setBackground(grad(P1, P2, 0));
     sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
-    sp1.addView(tv("⏳ جاري تحضير الكتالوج…", 13, 0xFFE0E7FF, false));
+    sp1.addView(tv("⏳ جاري تحميل التطبيقات…", 13, 0xFFE0E7FF, false));
     content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
     new Thread(() -> { loadCatalog(); loadLists(); refreshSelfVersionBlocking(1200); ui.post(() -> { loaded = true; CatSync.schedule(this); refreshInstalled(); show(); syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); afterLoad(); }); }).start();
     pkgRx = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { if (loaded) { refreshInstalled(); refreshCurrent(); } } };
@@ -703,9 +703,9 @@ public class MainActivity extends Activity {
     pg.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     TextView cnt = tv(all.size() + " تطبيق • " + compatCount() + " المتوافق مع موبايلك • " + installedCount() + " مثبّت", 11, SUB, false); cnt.setPadding(dp(16), dp(6), dp(16), 0); c.addView(cnt);
     pullRefresh(sv);
-    if (!rcMsg.isEmpty()) { TextView sb = tv(rcMsg, 12, rcMsg.startsWith("⚠") ? RED : OK, true); sb.setPadding(dp(14), dp(8), dp(14), dp(8)); sb.setBackground(bg(rcMsg.startsWith("⚠") ? ERRBG : OKBG, 12)); sb.setOnClickListener(x -> { rcMsg = ""; show(); }); c.addView(sb, lp(-1, -2, 12, 8, 12, 0)); }
-    if (rcPending > 0) { TextView pb = tv("📦 في تحديث للكتالوج (" + mb(rcPending) + "). اضغط هنا للتحديث", 12, PRIMARY, true); pb.setPadding(dp(14), dp(8), dp(14), dp(8)); pb.setBackground(bg(SOFTBG, 12)); pb.setOnClickListener(x -> syncRemote(true)); c.addView(pb, lp(-1, -2, 12, 8, 12, 0)); }
     kanzCard(c);
+    if (!rcMsg.isEmpty()) { TextView sb = tv(rcMsg, 12, rcMsg.startsWith("⚠") ? RED : OK, true); sb.setPadding(dp(14), dp(8), dp(14), dp(8)); sb.setBackground(bg(rcMsg.startsWith("⚠") ? ERRBG : OKBG, 12)); sb.setOnClickListener(x -> { rcMsg = ""; show(); }); c.addView(sb, lp(-1, -2, 12, 8, 12, 0)); }
+    if (rcPending > 0) { TextView pb = tv("📦 في تحديث للتطبيقات (" + mb(rcPending) + "). اضغط هنا للتحديث", 12, PRIMARY, true); pb.setPadding(dp(14), dp(8), dp(14), dp(8)); pb.setBackground(bg(SOFTBG, 12)); pb.setOnClickListener(x -> syncRemote(true)); c.addView(pb, lp(-1, -2, 12, 8, 12, 0)); }
     final List<App> favl = new ArrayList<>(); for (App a : sorted(all, "name")) if (favs.contains(a.pk)) favl.add(a);
     if (!favl.isEmpty()) section(c, "⭐ المفضلة", favl, 24, () -> push(listPage("المفضلة", favl, true, tr("مفيش مفضلة لسه. دوس ☆ على أي تطبيق."))));
     HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); LinearLayout cr = new LinearLayout(this); cr.setPadding(dp(8), dp(8), dp(8), dp(0)); hs.addView(cr);
@@ -800,23 +800,25 @@ public class MainActivity extends Activity {
     if (!latest.isEmpty() && !curVn.isEmpty() && newerVer(curVn, latest)) latest = curVn;   // never show a "latest" older than what is installed
     final boolean upd = !latest.isEmpty() && newerVer(latest, curVn);
     LinearLayout k = card();
+    k.setPadding(dp(10), dp(5), dp(10), dp(5));
     LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-    ImageView iv = new ImageView(this); row.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    ImageView iv = new ImageView(this); row.addView(iv, new LinearLayout.LayoutParams(dp(22), dp(22)));
     if (self != null) setIcon(iv, self); else iv.setImageBitmap(letter("store.almasdar", "كنز"));
-    LinearLayout col = vbox(); col.setPadding(dp(12), 0, dp(4), 0);
-    col.addView(tv("كنز — المتجر نفسه", 15, INK, true));
-    col.addView(tv("المثبّت عندك: " + (curVn.isEmpty() ? "؟" : ltr(curVn)) + (latest.isEmpty() ? "" : "  •  " + (selfChecked ? "أحدث نسخة: " : "أحدث نسخة معروفة: ") + ltr(latest)), 12, SUB, false));
-    row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-    k.addView(row);
+    TextView nm = tv(self == null ? "كنز — اسحب لتحديث التطبيقات" : "كنز — " + ltr(curVn.isEmpty() ? "؟" : curVn), 11, INK, true);
+    nm.setSingleLine(true); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setPadding(dp(8), 0, dp(6), 0);
+    row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
     if (self != null) {
-      Button b = pbtn(upd ? "تحديث كنز إلى " + latest : "✅ كنز محدّث", upd ? WARN : OK);
-      b.setOnClickListener(x -> { if (upd) { if (!canInstall()) return; selfUpdate(self); } else openDetail(self); });
-      k.addView(b, lp(-1, 46, 0, 10, 0, 0));
-      k.setOnClickListener(x -> openDetail(self));
-    } else {
-      TextView w = tv("اسحب لتحديث الكتالوج عشان يظهر وضع تحديث كنز هنا.", 12, SUB, false); w.setPadding(0, dp(8), 0, 0); k.addView(w);
+      TextView pill = tv(upd ? "⬆ في تحديث لكنز" : "✅ محدّث", 10, upd ? WARN : OK, true);
+      pill.setPadding(dp(8), dp(3), dp(8), dp(3));
+      pill.setBackground(bg(upd ? SOFTBG : OKBG, 10));
+      row.addView(pill);
     }
-    parent.addView(k, lp(-1, -2, 12, 8, 12, 0));
+    k.addView(row);
+    k.setOnClickListener(x -> {
+      if (self == null) { syncRemote(true); return; }
+      if (upd) { if (!canInstall()) return; selfUpdate(self); } else openDetail(self);
+    });
+    parent.addView(k, lp(-1, -2, 12, 6, 12, 0));
   }
 
   void section(LinearLayout parent, String title, List<App> items, int max, Runnable more) {
@@ -1290,7 +1292,7 @@ public class MainActivity extends Activity {
   byte[] httpBytes(String url) throws IOException {
     HttpURLConnection cn = (HttpURLConnection) new URL(url).openConnection(); cn.setConnectTimeout(12000); cn.setReadTimeout(30000); cn.setRequestProperty("User-Agent", "Kanz-Store");
     cn.setRequestProperty("Cache-Control", "no-cache");
-    int code = cn.getResponseCode(); if (code == 404) throw new IOException("الكتالوج مش موجود على الرابط ده. راجع رابط الكتالوج (⚙) أو شغّل الـ crawler مرة."); if (code != 200) throw new IOException("HTTP " + code);
+    int code = cn.getResponseCode(); if (code == 404) throw new IOException("قائمة التطبيقات مش موجودة على الرابط ده. راجع الرابط (⚙) أو شغّل الـ crawler مرة."); if (code != 200) throw new IOException("HTTP " + code);
     InputStream in = cn.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); in.close(); return bo.toByteArray();
   }
 
@@ -1301,14 +1303,14 @@ public class MainActivity extends Activity {
   void syncRemote(final boolean manual) {
     if (manual) refreshSelfVersion();
     if (System.currentTimeMillis() - sp.getLong("missclr", 0) > 30L * 60000L) { miss.clear(); sp.edit().putLong("missclr", System.currentTimeMillis()).apply(); }
-    if (syncing) return; syncing = true; loadRemote(); if (manual) { rcStatus = "جاري فحص الكتالوج…"; }
+    if (syncing) return; syncing = true; loadRemote(); if (manual) { rcStatus = "جاري فحص التحديثات…"; }
     new Thread(() -> {
       try {
         final JSONObject m = new JSONObject(new String(httpBytesAny("meta.json"), "UTF-8"));
         final long rev = m.optLong("rev");
         lastMetaRev = rev;
         sp.edit().putLong("rcchk", System.currentTimeMillis()).apply();
-        if (rev == rcRev && !rc.isEmpty()) { rcPending = 0; ui.post(() -> { syncing = false; rcStatus = "الكتالوج محدّث ✅"; if (manual) { rcMsg = "✅ الكتالوج محدّث (" + rc.size() + " تطبيق إضافي)"; if (tab == 0 && stack.isEmpty()) show(); } if (manual) mk("الكتالوج محدّث (" + rc.size() + " تطبيق من مصدر خارجي)", Toast.LENGTH_SHORT).show(); }); return; }
+        if (rev == rcRev && !rc.isEmpty()) { rcPending = 0; ui.post(() -> { syncing = false; rcStatus = "التطبيقات محدّثة ✅"; if (manual) { rcMsg = "✅ التطبيقات محدّثة (" + rc.size() + " تطبيق إضافي)"; if (tab == 0 && stack.isEmpty()) show(); } if (manual) mk("التطبيقات محدّثة (" + rc.size() + " تطبيق من مصدر خارجي)", Toast.LENGTH_SHORT).show(); }); return; }
         final boolean useDelta = rcRev > 0 && rcRev >= m.optLong("delta_base", Long.MAX_VALUE) && !rc.isEmpty();
         final long bytes = useDelta ? m.optLong("delta_bytes") : m.optLong("full_bytes");
         final boolean first = rc.isEmpty(); final boolean met = metered();
@@ -1316,12 +1318,12 @@ public class MainActivity extends Activity {
           if (met && !manual && sp.getBoolean("limdata", false) && bytes > 150 * 1024 && !first) { rcPending = bytes; syncing = false; }
           else doRemote(useDelta, manual);
         });
-      } catch (final Exception e) { ui.post(() -> { syncing = false; rcStatus = "⚠ " + e.getMessage(); if (manual) rcMsg = "⚠ مفيش اتصال بالكتالوج دلوقتي، هنحاول تاني."; if (manual) mk(rcStatus, Toast.LENGTH_LONG).show(); }); }
+      } catch (final Exception e) { ui.post(() -> { syncing = false; rcStatus = "⚠ " + e.getMessage(); if (manual) rcMsg = "⚠ مفيش اتصال بالتحديثات دلوقتي، هنحاول تاني."; if (manual) mk(rcStatus, Toast.LENGTH_LONG).show(); }); }
     }).start();
   }
 
   void doRemote(final boolean delta, final boolean manual) {
-    rcMsg = "⏳ جاري تحديث الكتالوج…"; if (tab == 0 && stack.isEmpty()) show();
+    rcMsg = "⏳ جاري تحديث التطبيقات…"; if (tab == 0 && stack.isEmpty()) show();
     new Thread(() -> {
       try {
         byte[] gz = null; File pf = new File(getFilesDir(), "pre.gz");
@@ -1340,13 +1342,13 @@ public class MainActivity extends Activity {
           } else if (k.equals("rev")) rev = jr.nextLong(); else if (k.equals("gen")) gen = jr.nextString(); else jr.skipValue();
         }
         jr.endObject(); jr.close();
-        if (nm.isEmpty() && rev == 0) throw new IOException("الكتالوج فاضي");
+        if (nm.isEmpty() && rev == 0) throw new IOException("مفيش تطبيقات في التحديث");
         final int added = nm.size() - (delta ? before : 0);
         rc = nm; rcRev = rev; rcGen = gen; saveRemote(); rcPending = 0;
         new File(getFilesDir(), "pre.gz").delete(); miss.clear();
         final int prevTotal = before;
-        ui.post(() -> { syncing = false; mergeRemote(); rcMsg = delta ? (added > 0 ? "✅ تم تحديث الكتالوج: +" + added + " تطبيق جديد" : "✅ تم تحديث الكتالوج (تحديثات على تطبيقات موجودة)") : "✅ تم تحميل الكتالوج: " + rc.size() + " تطبيق"; if (manual) mk(rcMsg, Toast.LENGTH_SHORT).show(); if (stack.isEmpty()) show(); });
-      } catch (final Throwable e) { ui.post(() -> { syncing = false; rcMsg = "⚠ تعذّر تحديث الكتالوج، هنحاول تاني. (" + e.getClass().getSimpleName() + ")"; if (manual) mk(rcMsg, Toast.LENGTH_LONG).show(); if (tab == 0 && stack.isEmpty()) show(); }); }
+        ui.post(() -> { syncing = false; mergeRemote(); rcMsg = delta ? (added > 0 ? "✅ تم تحديث التطبيقات: +" + added + " تطبيق جديد" : "✅ تم تحديث التطبيقات (تحديثات على تطبيقات موجودة)") : "✅ تم تحميل التطبيقات: " + rc.size() + " تطبيق"; if (manual) mk(rcMsg, Toast.LENGTH_SHORT).show(); if (stack.isEmpty()) show(); });
+      } catch (final Throwable e) { ui.post(() -> { syncing = false; rcMsg = "⚠ تعذّر تحديث التطبيقات، هنحاول تاني. (" + e.getClass().getSimpleName() + ")"; if (manual) mk(rcMsg, Toast.LENGTH_LONG).show(); if (tab == 0 && stack.isEmpty()) show(); }); }
     }).start();
   }
 
@@ -1380,12 +1382,12 @@ public class MainActivity extends Activity {
 
   View dlgBox(EditText e) {
     LinearLayout l = vbox(); l.setPadding(dp(16), 0, dp(16), 0); l.addView(e);
-    final CheckBox cb = new CheckBox(this); cb.setText(tr("توفير البيانات: ما تحدّثش الكتالوج الكبير على داتا الموبايل")); cb.setChecked(sp.getBoolean("limdata", false));
+    final CheckBox cb = new CheckBox(this); cb.setText(tr("توفير البيانات: ما تحدّثش التطبيقات الكبيرة على داتا الموبايل")); cb.setChecked(sp.getBoolean("limdata", false));
     cb.setOnCheckedChangeListener((v, c) -> sp.edit().putBoolean("limdata", c).apply()); l.addView(cb); return l;
   }
   void catUrlDialog() {
     final EditText e = edit(); e.setText(tr(catBase())); e.setSingleLine(true); e.setTextSize(12); e.setTextDirection(View.TEXT_DIRECTION_LTR);
-    new TB(this).setTitle("رابط الكتالوج").setMessage("رابط مجلد الكتالوج (إعداد متقدّم).").setView(dlgBox(e))
+    new TB(this).setTitle("رابط التحديثات").setMessage("رابط مجلد التحديثات (إعداد متقدّم).").setView(dlgBox(e))
       .setPositiveButton("حفظ", (d, w) -> { String u = e.getText().toString().trim(); if (u.startsWith("https://")) { sp.edit().putString("catbase", u).apply(); rc = null; new File(getFilesDir(), "rc2.jsonl").delete(); rcStatus = ""; mergeRemote(); syncRemote(true); show(); } else mk("لازم يبدأ بـ https://", Toast.LENGTH_SHORT).show(); })
       .setNeutralButton("الافتراضي", (d, w) -> { sp.edit().remove("catbase").apply(); rc = null; new File(getFilesDir(), "rc2.jsonl").delete(); mergeRemote(); syncRemote(true); show(); }).setNegativeButton("إلغاء", null).show();
   }
@@ -1848,7 +1850,7 @@ public class MainActivity extends Activity {
       App hit = null;
       if (id != null && !id.isEmpty()) { hit = byPk.get("gh:" + id); if (hit == null) hit = byPk.get(id); }
       else if (sl != null) { for (App a : all) if (shareSlug(a).equals(sl)) { hit = a; break; } }
-      if (hit == null) { mk(tr("التطبيق ده مش لاقيه في الكتالوج عندك لسه. افتح كنز واسحب للتحديث وجرّب تاني."), Toast.LENGTH_LONG).show(); return false; }
+      if (hit == null) { mk(tr("التطبيق ده مش لاقيه في قائمة التطبيقات عندك لسه. افتح كنز واسحب للتحديث وجرّب تاني."), Toast.LENGTH_LONG).show(); return false; }
       openDetail(hit); return true;
     } catch (Exception e) { return false; }
   }
@@ -1868,7 +1870,7 @@ public class MainActivity extends Activity {
       android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
       if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) { sp.edit().putBoolean("batAsked", true).apply(); return; }
       sp.edit().putBoolean("batAsked", true).apply();
-      new TB(this).setTitle("خلّي كنز يحدّث لوحده").setMessage("عشان الكتالوج والأيقونات والتحديثات تيجي لوحدها في الخلفية من غير ما تفتح التطبيق، اسمح لكنز يشتغل في الخلفية. هتظهر لك نافذة من أندرويد، دوس \"سماح\". ده بيتطلب مرة واحدة بس.")
+      new TB(this).setTitle("خلّي كنز يحدّث لوحده").setMessage("عشان التطبيقات والأيقونات والتحديثات تيجي لوحدها في الخلفية من غير ما تفتح التطبيق، اسمح لكنز يشتغل في الخلفية. هتظهر لك نافذة من أندرويد، دوس \"سماح\". ده بيتطلب مرة واحدة بس.")
         .setPositiveButton("تمام", (d, w) -> { try { Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS); i.setData(Uri.parse("package:" + getPackageName())); startActivity(i); } catch (Exception e) { } })
         .setNegativeButton("مش دلوقتي", null).show();
     } catch (Throwable e) { }
@@ -2290,7 +2292,7 @@ public class MainActivity extends Activity {
       sp.getBoolean("wifionly", false) ? "⬇ التنزيل: واي فاي فقط" : "⬇ التنزيل: أي شبكة",
       sp.getBoolean("autoupd", true) ? "🔔 التحديث التلقائي على الواي فاي: مفعّل" : "🔔 التحديث التلقائي على الواي فاي: متوقف",
       "📚 قوائم مختارة وبدائل", "⚖ مقارنة تطبيقين", "💾 نسخة احتياطية لقائمة تطبيقاتي", "♻ استرجاع قائمة تطبيقات",
-      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث الكتالوج الآن", "🛠 للمطورين", "🌐 موقع كنز", "عن كنز",
+      icm[sp.getInt("iconmode", 1)], "مسح كاش الأيقونات واللقطات", "حذف الملفات المحمّلة (توفير مساحة)", "تحديث التطبيقات الآن", "🛠 للمطورين", "🌐 موقع كنز", "عن كنز",
       sp.getBoolean("lite", true) ? "⚡ التحديث الخفيف: مفعّل (بينزّل الفرق بس)" : "⚡ التحديث الخفيف: متوقف",
       "📶 المشاركة القريبة (نفس الواي فاي)",
       "🎒 شنطة الأوفلاين (" + LiteUI.bag(this).size() + ")",
@@ -2317,8 +2319,8 @@ public class MainActivity extends Activity {
         case 16: push(LiteUI.nearbyPage(this)); break;
         case 17: push(LiteUI.bagPage(this)); break;
         case 18: mk("وفّرت " + mb(sp.getLong("saved", 0)) + " من غير ما تنزّل ملفات كاملة", Toast.LENGTH_LONG).show(); break;
-        case 19: mk("الكتالوج محفوظ: " + all.size() + " تطبيق (منهم " + (rc == null ? 0 : rc.size()) + " من الكتالوج المحفوظ، نسخة r" + rcRev + "). الباقي مدمج في التطبيق.", Toast.LENGTH_LONG).show(); syncRemote(true); break;
-        default: new TB(this).setTitle("كنز 4.21").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة الكتالوج؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة الكتالوج: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
+        case 19: mk("التطبيقات محفوظة: " + all.size() + " تطبيق (منهم " + (rc == null ? 0 : rc.size()) + " من التحديثات المحفوظة، نسخة r" + rcRev + "). الباقي مدمج في التطبيق.", Toast.LENGTH_LONG).show(); syncRemote(true); break;
+        default: new TB(this).setTitle("كنز 4.51").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة التطبيقات؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة التطبيقات: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();
   }
