@@ -26,6 +26,7 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
+  static final long CAT_CHECK_MS = 12L * 3600 * 1000;   // the automatic catalog check: twice a day
   static class App {
     String pk, name, sum, lic, apk, sha, vn, icon, af, web, src, desc;
     int[] cats; long size, vc, added, upd; int minSdk, repo; boolean ok = true, nat;
@@ -104,11 +105,16 @@ public class MainActivity extends Activity {
     }
     root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
     setContentView(root); getWindow().getDecorView().setBackgroundColor(BG);
-    LinearLayout sp1 = new LinearLayout(this); sp1.setOrientation(LinearLayout.VERTICAL); sp1.setGravity(Gravity.CENTER); sp1.setBackground(grad(P1, P2, 0));
-    sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
-    sp1.addView(tv("⏳ جاري تحميل التطبيقات…", 13, 0xFFE0E7FF, false));
-    content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
-    new Thread(() -> { loadCatalog(); loadLists(); refreshSelfVersionBlocking(1200); ui.post(() -> { loaded = true; CatSync.schedule(this); refreshInstalled(); show(); syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); afterLoad(); }); }).start();
+    // The loading screen is for the very first launch only: after that the catalog is already on
+    // the phone, so the list is painted as soon as it is read and the screen is never a gate again.
+    final boolean firstEver = !sp.getBoolean("everLoaded", false);
+    if (firstEver) {
+      LinearLayout sp1 = new LinearLayout(this); sp1.setOrientation(LinearLayout.VERTICAL); sp1.setGravity(Gravity.CENTER); sp1.setBackground(grad(P1, P2, 0));
+      sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
+      sp1.addView(tv("⏳ جاري تحميل التطبيقات…", 13, 0xFFE0E7FF, false));
+      content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
+    }
+    new Thread(() -> { loadCatalog(); loadLists(); ui.post(() -> { loaded = true; sp.edit().putBoolean("everLoaded", true).apply(); CatSync.schedule(this); refreshInstalled(); show(); if (System.currentTimeMillis() - sp.getLong("rcchk", 0) > CAT_CHECK_MS) syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, CAT_CHECK_MS); afterLoad(); refreshSelfVersion(); }); }).start();   // the store's own version is a network call: never in front of the list
     pkgRx = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { if (loaded) { refreshInstalled(); refreshCurrent(); } } };
     IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REPLACED); f.addAction(Intent.ACTION_PACKAGE_REMOVED); f.addDataScheme("package");
     try { if (Build.VERSION.SDK_INT >= 33) registerReceiver(pkgRx, f, Context.RECEIVER_EXPORTED); else registerReceiver(pkgRx, f); } catch (Exception e) { }
@@ -116,8 +122,8 @@ public class MainActivity extends Activity {
 
   @Override protected void onDestroy() { super.onDestroy(); destroyed = true; if (Dl.live == this) Dl.live = null; try { unregisterReceiver(pkgRx); } catch (Exception e) { } }
 
-  @Override protected void onResume() { super.onResume(); resumed = true; if (loaded) { refreshInstalled(); refreshCurrent(); if (System.currentTimeMillis() - sp.getLong("rcchk", 0) > 3L * 60000L) syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, 10L * 60000L); } }
-  final Runnable tick = new Runnable() { public void run() { if (resumed && loaded) { syncRemote(false); ui.postDelayed(this, 10L * 60000L); } } };
+  @Override protected void onResume() { super.onResume(); resumed = true; if (loaded) { refreshInstalled(); refreshCurrent(); if (System.currentTimeMillis() - sp.getLong("rcchk", 0) > CAT_CHECK_MS) syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, CAT_CHECK_MS); } }
+  final Runnable tick = new Runnable() { public void run() { if (resumed && loaded) { syncRemote(false); ui.postDelayed(this, CAT_CHECK_MS); } } };
 
   void refreshCurrent() {
     if (detailBox != null && detailFill != null) detailFill.run();
@@ -702,6 +708,21 @@ public class MainActivity extends Activity {
     ScrollView sv = new ScrollView(this); LinearLayout c = vbox(); c.setPadding(0, dp(4), 0, dp(20)); sv.addView(c);
     pg.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     TextView cnt = tv(all.size() + " تطبيق • " + compatCount() + " المتوافق مع موبايلك • " + installedCount() + " مثبّت", 11, SUB, false); cnt.setPadding(dp(16), dp(6), dp(16), 0); c.addView(cnt);
+    // live numbers from the Kanz counter; hidden unless the worker answers with real values
+    final TextView liveStat = tv("", 11, SUB, false); liveStat.setPadding(dp(16), dp(2), dp(16), 0); liveStat.setVisibility(View.GONE); c.addView(liveStat);
+    if (System.currentTimeMillis() - lastStatMs > 60000) new Thread(() -> {
+      lastStatMs = System.currentTimeMillis();
+      try {
+        JSONObject o = new JSONObject(AutoUpd.get(Dl.COUNTER + "/stats", 8000));
+        long st = o.optLong("store", 0); int on = o.optInt("online", 0);
+        StringBuilder sb = new StringBuilder();
+        if (st > 0) sb.append("⬇ ").append(st).append(" تحميل");
+        if (on > 0) { if (sb.length() > 0) sb.append(" • "); sb.append("🟢 ").append(on).append(" متواجد الآن"); }
+        if (sb.length() == 0) return;
+        final String txt = sb.toString();
+        ui.post(() -> { liveStat.setText(txt); liveStat.setVisibility(View.VISIBLE); });
+      } catch (Throwable err) { }
+    }).start();
     pullRefresh(sv);
     kanzCard(c);
     if (!rcMsg.isEmpty()) { TextView sb = tv(rcMsg, 12, rcMsg.startsWith("⚠") ? RED : OK, true); sb.setPadding(dp(14), dp(8), dp(14), dp(8)); sb.setBackground(bg(rcMsg.startsWith("⚠") ? ERRBG : OKBG, 12)); sb.setOnClickListener(x -> { rcMsg = ""; show(); }); c.addView(sb, lp(-1, -2, 12, 8, 12, 0)); }
@@ -769,6 +790,7 @@ public class MainActivity extends Activity {
   }
 
   boolean selfChecked = false;
+  static long lastStatMs = 0;
 
   void applySelfVersion(JSONObject j) {
     String v = j.optString("version", "").trim();
@@ -1413,6 +1435,15 @@ public class MainActivity extends Activity {
     TextView w = tv("⚠ غير مُراجَع يدويًا. متفحّص آليًا (ترخيص مفتوح + بصمة) لكن مش مراجَع بواسطتنا. ثبّت بس لو بتثق في المطوّر.", 13, WARN, false); w.setPadding(dp(14), dp(10), dp(14), dp(10)); w.setBackground(bg(WARNBG, 14)); c.addView(w);
     String d = a.optString("d"); if (!d.isEmpty()) descCard(c, key, d, false);
     JSONArray vs = vers(a); int nv = vs.length();
+    // the version the phone actually has for this app: the history may not call an older
+    // release the newest one, and it marks the installed release instead
+    String instVn = "";
+    { Rec rr0 = recs.get(key);
+      if (rr0 != null && rr0.state == 3 && rr0.pkg != null) { Inst ii0 = installed.get(rr0.pkg); if (ii0 != null && ii0.vn != null) instVn = ii0.vn; }
+      if (instVn.isEmpty() && (("gh:" + SELF_ID).equals(key) || ("gh:" + SELF_ID2).equals(key))) {
+        try { PackageInfo p0 = getPackageManager().getPackageInfo(getPackageName(), 0); instVn = p0.versionName == null ? "" : p0.versionName; } catch (Exception e0) { }
+      }
+    }
     statGrid(c, new String[][]{{"★ " + a.optInt("s"), "النجوم"}, {a.optString("l"), "الرخصة"}, {nv + "", "عدد النسخ"}});
     TextView meta = tv("القسم: " + a.optString("c") + "  •  أُضيف: " + a.optString("add"), 11, SUB, false); meta.setPadding(0, dp(8), 0, 0); c.addView(meta);
     { JSONArray v0b = vs.optJSONArray(0); c.addView(verBadge(a.optString("l"), v0b != null ? v0b.optString(1) : ""), lp(-2, -2, 0, 8, 0, 0)); }
@@ -1439,11 +1470,13 @@ public class MainActivity extends Activity {
     for (int i = 0; vs != null && i < vs.length(); i++) {
       JSONArray v = vs.optJSONArray(i); final String tag = v.optString(0), date = v.optString(1), file = v.optString(2), sha = v.optString(4), url = v.optString(5); final long size = v.optLong(3);
       boolean pre = v.optInt(7) == 1, gone = v.optInt(8) == 1, sup = v.optInt(9) == 1; boolean recd = file.toLowerCase(Locale.ROOT).contains(abi); boolean other = !recd && (file.contains("arm64") || file.contains("armeabi") || file.contains("x86"));
-      LinearLayout cd = card(); cd.addView(tv(tag + (i == 0 ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
+      boolean isInst = !instVn.isEmpty() && !tag.isEmpty() && !newerVer(instVn, tag) && !newerVer(tag, instVn);
+      boolean newest = i == 0 && !(!instVn.isEmpty() && !isInst && newerVer(instVn, tag));
+      LinearLayout cd = card(); cd.addView(tv(tag + (isInst ? "  (المثبّتة عندك)" : newest ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
       cd.addView(tv(file + "\n" + (size > 0 ? mb(size) : "الحجم غير معروف") + (recd ? "  •  ✅ مناسب لجهازك" : other ? "  •  ⚠ لمعالج تاني" : "") + (pre ? "  •  تجريبية" : "") + (sup ? "  •  اتعدّلت بعد النشر" : "") + (gone ? "  •  اتشالت من المصدر" : ""), 12, recd ? OK : SUB, false));
       TextView hs = tv("SHA-256: " + sha.substring(0, Math.min(20, sha.length())) + "… (اضغط مطوّلًا للنسخ)", 11, SUB, false); hs.setTextDirection(View.TEXT_DIRECTION_LTR);
       hs.setOnLongClickListener(x -> { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("sha256", sha)); mk("اتنسخت البصمة كاملة", Toast.LENGTH_SHORT).show(); return true; }); cd.addView(hs);
-      Button b = pbtn((i == 0 ? "تحميل وتثبيت" : "تحميل النسخة دي") + (size > 0 ? " (" + mb(size) + ")" : ""), i == 0 && !other ? PRIMARY : SUB); b.setEnabled(!busy);
+      Button b = pbtn((newest ? "تحميل وتثبيت" : "تحميل النسخة دي") + (size > 0 ? " (" + mb(size) + ")" : ""), newest && !other ? PRIMARY : SUB); b.setEnabled(!busy);
       b.setOnClickListener(x -> new TB(this).setTitle("تحميل " + tag).setMessage("الملف: " + file + "\nالحجم: " + (size > 0 ? mb(size) : "غير معروف") + "\nهنتأكد من البصمة قبل التثبيت." + (gone ? "\n\nالنسخة دي اتشالت من المصدر وممكن التحميل يفشل." : "") + (metered() ? "\n\n⚠ أنت على بيانات الموبايل." : "") + "\n\nتكمل؟")
         .setPositiveButton("تحميل", (d2, q) -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url); as.put("name", file); as.put("size", size); as.put("digest", "sha256:" + sha); as.put("tag", tag); ghDownload(id, as); } catch (Exception ex) { } }).setNegativeButton("إلغاء", null).show());
       cd.addView(b, lp(-1, 46, 0, 8, 0, 0)); c.addView(cd, lp(-1, -2, 0, 8, 0, 0));
@@ -2197,12 +2230,22 @@ public class MainActivity extends Activity {
     ScrollView sv = new ScrollView(this); LinearLayout box = vbox(); box.setPadding(dp(14), dp(10), dp(14), dp(24)); sv.addView(box);
     pg.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
     final String id = a.gh != null ? a.gh.optString("id") : "";
+    String instVn2 = "";
+    { Rec rr1 = recs.get(a.pk);
+      if (rr1 != null && rr1.state == 3 && rr1.pkg != null) { Inst ii1 = installed.get(rr1.pkg); if (ii1 != null && ii1.vn != null) instVn2 = ii1.vn; }
+      if (instVn2.isEmpty()) { Inst ii1 = installed.get(a.pk); if (ii1 != null && ii1.vn != null) instVn2 = ii1.vn; }
+      if (instVn2.isEmpty() && (("gh:" + SELF_ID).equals(a.pk) || ("gh:" + SELF_ID2).equals(a.pk))) {
+        try { PackageInfo p1 = getPackageManager().getPackageInfo(getPackageName(), 0); instVn2 = p1.versionName == null ? "" : p1.versionName; } catch (Exception e1) { }
+      }
+    }
     if (vs == null || vs.length() == 0) box.addView(tv("مفيش إصدارات سابقة للتطبيق ده.", 13, SUB, false));
     else for (int i = 0; i < vs.length(); i++) {
       JSONArray v = vs.optJSONArray(i); if (v == null) continue;
       final String tag = v.optString(0), date = v.optString(1), file = v.optString(2), sha = v.optString(4), url = v.optString(5); final long size = v.optLong(3);
       LinearLayout cd = card();
-      cd.addView(tv(tag + (i == 0 ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
+      boolean isInst2 = !instVn2.isEmpty() && !tag.isEmpty() && !newerVer(instVn2, tag) && !newerVer(tag, instVn2);
+      boolean newest2 = i == 0 && !(!instVn2.isEmpty() && !isInst2 && newerVer(instVn2, tag));
+      cd.addView(tv(tag + (isInst2 ? "  (المثبّتة عندك)" : newest2 ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
       cd.addView(tv(file + "\n" + (size > 0 ? mb(size) : "الحجم غير معروف") + (v.optInt(7) == 1 ? "  •  تجريبية" : "") + (v.optInt(8) == 1 ? "  •  اتشالت من المصدر" : ""), 12, SUB, false));
       TextView hs = tv("SHA-256: " + sha.substring(0, Math.min(20, sha.length())) + "… (اضغط مطوّلًا للنسخ)", 11, SUB, false); hs.setTextDirection(View.TEXT_DIRECTION_LTR);
       hs.setOnLongClickListener(x -> { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("sha256", sha)); mk("اتنسخت البصمة كاملة", Toast.LENGTH_SHORT).show(); return true; }); cd.addView(hs);

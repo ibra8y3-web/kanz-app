@@ -1035,6 +1035,15 @@ public class MainActivity extends Activity {
     TextView w = tv("⚠ غير مُراجَع يدويًا. متفحّص آليًا (ترخيص مفتوح + بصمة) لكن مش مراجَع بواسطتنا. ثبّت بس لو بتثق في المطوّر.", 13, WARN, false); w.setPadding(dp(14), dp(10), dp(14), dp(10)); w.setBackground(bg(WARNBG, 14)); c.addView(w);
     String d = a.optString("d"); if (!d.isEmpty()) descCard(c, key, d, false);
     JSONArray vs = vers(a); int nv = vs.length();
+    // the version the phone actually has for this app: the history may not call an older
+    // release the newest one, and it marks the installed release instead
+    String instVn = "";
+    { Rec rr0 = recs.get(key);
+      if (rr0 != null && rr0.state == 3 && rr0.pkg != null) { Inst ii0 = installed.get(rr0.pkg); if (ii0 != null && ii0.vn != null) instVn = ii0.vn; }
+      if (instVn.isEmpty() && (("gh:" + SELF_ID).equals(key) || ("gh:" + SELF_ID2).equals(key))) {
+        try { PackageInfo p0 = getPackageManager().getPackageInfo(getPackageName(), 0); instVn = p0.versionName == null ? "" : p0.versionName; } catch (Exception e0) { }
+      }
+    }
     statGrid(c, new String[][]{{"★ " + a.optInt("s"), "النجوم"}, {a.optString("l"), "الرخصة"}, {nv + "", "عدد النسخ"}});
     TextView meta = tv("القسم: " + a.optString("c") + "  •  أُضيف: " + a.optString("add"), 11, SUB, false); meta.setPadding(0, dp(8), 0, 0); c.addView(meta);
     { JSONArray v0b = vs.optJSONArray(0); c.addView(verBadge(a.optString("l"), v0b != null ? v0b.optString(1) : ""), lp(-2, -2, 0, 8, 0, 0)); }
@@ -1059,11 +1068,13 @@ public class MainActivity extends Activity {
     for (int i = 0; vs != null && i < vs.length(); i++) {
       JSONArray v = vs.optJSONArray(i); final String tag = v.optString(0), date = v.optString(1), file = v.optString(2), sha = v.optString(4), url = v.optString(5); final long size = v.optLong(3);
       boolean pre = v.optInt(7) == 1, gone = v.optInt(8) == 1, sup = v.optInt(9) == 1; boolean recd = file.toLowerCase(Locale.ROOT).contains(abi); boolean other = !recd && (file.contains("arm64") || file.contains("armeabi") || file.contains("x86"));
-      LinearLayout cd = card(); cd.addView(tv(tag + (i == 0 ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
+      boolean isInst = !instVn.isEmpty() && !tag.isEmpty() && !newerVer(instVn, tag) && !newerVer(tag, instVn);
+      boolean newest = i == 0 && !(!instVn.isEmpty() && !isInst && newerVer(instVn, tag));
+      LinearLayout cd = card(); cd.addView(tv(tag + (isInst ? "  (المثبّتة عندك)" : newest ? "  (الأحدث)" : "") + "  •  " + ltr(date), 14, INK, true));
       cd.addView(tv(file + "\n" + (size > 0 ? mb(size) : "الحجم غير معروف") + (recd ? "  •  ✅ مناسب لجهازك" : other ? "  •  ⚠ لمعالج تاني" : "") + (pre ? "  •  تجريبية" : "") + (sup ? "  •  اتعدّلت بعد النشر" : "") + (gone ? "  •  اتشالت من المصدر" : ""), 12, recd ? OK : SUB, false));
       TextView hs = tv("SHA-256: " + sha.substring(0, Math.min(20, sha.length())) + "… (اضغط مطوّلًا للنسخ)", 11, SUB, false); hs.setTextDirection(View.TEXT_DIRECTION_LTR);
       hs.setOnLongClickListener(x -> { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("sha256", sha)); mk("اتنسخت البصمة كاملة", Toast.LENGTH_SHORT).show(); return true; }); cd.addView(hs);
-      Button b = pbtn((i == 0 ? "تحميل وتثبيت" : "تحميل النسخة دي") + (size > 0 ? " (" + mb(size) + ")" : ""), i == 0 && !other ? PRIMARY : SUB); b.setEnabled(!busy);
+      Button b = pbtn((newest ? "تحميل وتثبيت" : "تحميل النسخة دي") + (size > 0 ? " (" + mb(size) + ")" : ""), newest && !other ? PRIMARY : SUB); b.setEnabled(!busy);
       b.setOnClickListener(x -> new TB(this).setTitle("تحميل " + tag).setMessage("الملف: " + file + "\nالحجم: " + (size > 0 ? mb(size) : "غير معروف") + "\nهنتأكد من البصمة قبل التثبيت." + (gone ? "\n\nالنسخة دي اتشالت من المصدر وممكن التحميل يفشل." : "") + (metered() ? "\n\n⚠ أنت على بيانات الموبايل." : "") + "\n\nتكمل؟")
         .setPositiveButton("تحميل", (d2, q) -> { try { JSONObject as = new JSONObject(); as.put("browser_download_url", url); as.put("name", file); as.put("size", size); as.put("digest", "sha256:" + sha); as.put("tag", tag); ghDownload(id, as); } catch (Exception ex) { } }).setNegativeButton("إلغاء", null).show());
       cd.addView(b, lp(-1, 46, 0, 8, 0, 0)); c.addView(cd, lp(-1, -2, 0, 8, 0, 0));
