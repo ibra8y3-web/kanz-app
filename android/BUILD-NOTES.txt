@@ -1,4 +1,4 @@
-Kanz 4.65 app source — the tree this APK was built from.
+Kanz 4.67 app source — the tree this APK was built from.
 
 Contents
   app/      the android project (AndroidManifest.xml, src/store/*.java, res/, assets/)
@@ -7,7 +7,7 @@ Contents
             environment variables; no keystore, key or password is inside this zip)
   native/libnayr_jni.so  the JNI library the build links, taken from the published APK
 
-Build (as run for 4.65)
+Build (as run for 4.67)
   JAVA_HOME=<jdk 17>
   BT=<build-tools 34.0.0>
   AJ=<platforms/android-33/android.jar>
@@ -16,8 +16,12 @@ Build (as run for 4.65)
   bash build.sh      # writes out/kanz-4.49.apk — the file name is stale, the manifest
                      # inside carries the real versionCode/versionName
 
-Version: 4.65 / versionCode 75, minSdk 24, target 34.
+Version: 4.67 / versionCode 77, minSdk 24, target 34.
 Signing certificate: CN=Almasdar Store, SHA-256
   5E:71:8A:14:35:B7:7E:F0:56:ED:6D:8D:40:88:88:87:CB:8F:E7:B7:07:7A:FF:99:DC:EC:40:A8:DA:05:DE:3E
 
 No keystore, signing config, password or other secret is included.
+
+The bundled seed app/assets/catalog.json.gz is the published catalog itself (rev 1204,
+sha256 1d4ac2099db09563c10b5ed7167cae87f55a3f7ff51a3854debef06af137f1a6), copied byte for byte
+from https://kanz-store.pages.dev/catalog.json.gz so that deltas apply from the first sync.

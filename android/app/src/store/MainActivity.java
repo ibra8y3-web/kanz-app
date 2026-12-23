@@ -2561,6 +2561,7 @@ public class MainActivity extends Activity {
   static final String DEV_SUBMIT = "https://kanz-store.pages.dev/submit/";
   static final String DEV_STATUS = "https://github.com/ibra8y3-web/kanz/issues?q=is%3Aissue+label%3Asubmit-app";
   static final String DEV_HOW = "https://kanz-store.pages.dev/submit/#verify";
+  static final String DEV_VERIFY = "https://kanz-store.pages.dev/KANZ-VERIFY.txt";
 
   String devUrl(String k, String fallback) { String v = sp.getString("dev:" + k, ""); return v.startsWith("https://") ? v : fallback; }
 
@@ -2570,18 +2571,70 @@ public class MainActivity extends Activity {
       try {
         JSONObject j = new JSONObject(AutoUpd.get(DEV_JSON + "?t=" + System.currentTimeMillis(), 8000));
         JSONObject o = j.optJSONObject("developer"); if (o == null) o = j;
-        String a = o.optString("submit", ""), b = o.optString("status", ""), c = o.optString("how", "");
+        String a = o.optString("submit", ""), b = o.optString("status", ""), c = o.optString("how", ""), v = o.optString("verify_file", "");
         if (a.startsWith("https://")) sp.edit().putString("dev:submit", a).apply();
         if (b.startsWith("https://")) sp.edit().putString("dev:status", b).apply();
         if (c.startsWith("https://")) sp.edit().putString("dev:how", c).apply();
+        if (v.startsWith("https://")) sp.edit().putString("dev:verify", v).apply();
       } catch (Throwable e) { }
     }).start();
   }
 
+  /**
+   * Saves KANZ-VERIFY.txt as a real file on the phone, not a browser tab of text.
+   * Android's own downloader does the work, so there is no storage permission to ask for:
+   * the public Downloads folder on 29+, the app's own downloads folder on 24-28.
+   */
+  void devVerifyDownload() {
+    final long id; final String dest;
+    try {
+      DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+      DownloadManager.Request r = new DownloadManager.Request(Uri.parse(devUrl("verify", DEV_VERIFY)));
+      r.setTitle("KANZ-VERIFY.txt").setDescription("ملف إثبات ملكية التطبيق");
+      r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+      r.addRequestHeader("User-Agent", "Kanz-Store");
+      if (Build.VERSION.SDK_INT >= 29) {
+        r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "KANZ-VERIFY.txt");
+        dest = "Downloads/KANZ-VERIFY.txt";
+      } else {
+        File prev = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "KANZ-VERIFY.txt");
+        if (prev.exists()) prev.delete();
+        r.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "KANZ-VERIFY.txt");
+        dest = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) + "/KANZ-VERIFY.txt";
+      }
+      id = dm.enqueue(r);
+    } catch (Throwable e) { devVerifySay(false, "مقدرتش أبدأ التحميل.\n" + e); return; }
+    Toast.makeText(this, "بيتحمّل… هتلاقيه في " + dest, Toast.LENGTH_LONG).show();
+    new Thread(() -> {
+      for (int i = 0; i < 300; i++) {
+        try { Thread.sleep(400); } catch (InterruptedException e) { return; }
+        int st = -1;
+        try {
+          Cursor cu = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).query(new DownloadManager.Query().setFilterById(id));
+          if (cu != null) { if (cu.moveToFirst()) st = cu.getInt(cu.getColumnIndex(DownloadManager.COLUMN_STATUS)); cu.close(); }
+        } catch (Throwable e) { }
+        if (st == DownloadManager.STATUS_SUCCESSFUL) { devVerifySay(true, dest); return; }
+        if (st == DownloadManager.STATUS_FAILED) { devVerifySay(false, null); return; }
+      }
+      devVerifySay(false, "التحميل واخد وقت أطول من المتوقع. بص في الإشعارات أو جرّب تاني.");
+    }).start();
+  }
+
+  void devVerifySay(final boolean ok, final String detail) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed()) return;
+      new TB(MainActivity.this).setTitle(ok ? "✅ اتحفظ الملف" : "⚠ التحميل مافيش")
+        .setMessage(ok ? "الملف اتحفظ في:\n" + detail + "\n\nحطه في جذر المستودع بنفس الاسم KANZ-VERIFY.txt، وبعدها اربط حسابك."
+                       : (detail != null ? detail : "التحميل فشل. اتأكد من النت وجرّب تاني."))
+        .setPositiveButton("تمام", null).show();
+    });
+  }
+
   void devDialog() {
     devSync();
-    final String[] d = {"📤 قدّم تطبيقك", "📋 حالة طلبات التقديم", "ℹ إزاي بيشتغل التقديم والربط؟"};
+    final String[] d = {"📤 قدّم تطبيقك", "📋 حالة طلبات التقديم", "ℹ إزاي بيشتغل التقديم والربط؟", "⬇ تحميل ملف إثبات الملكية"};
     new TB(this).setTitle("🛠 للمطورين").setItems(d, (dd, k) -> {
+      if (k == 3) { devVerifyDownload(); return; }
       String u = k == 0 ? devUrl("submit", DEV_SUBMIT) : k == 1 ? devUrl("status", DEV_STATUS) : devUrl("how", DEV_HOW);
       try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); return; } catch (Exception e) { }
       if (k == 2) new TB(this).setTitle("إزاي بيشتغل التقديم والربط؟").setMessage("التقديم: قدّم رابط تطبيقك من GitHub أو GitLab أو Codeberg أو صفحته على F-Droid — المتجر مفتوح المصدر بس، فرابط APK لوحده مرفوض. الطلب بيتسجل في طابور المراجعة، والمحرك بيفحصه في التشغيل الجاي: الترخيص وملف التثبيت وبصمة SHA-256 والصلاحيات والمتتبعين، وبيرد على نفس الـ Issue بالنتيجة.\n\nالربط (إثبات الملكية): لو قدّمت من حساب صاحب المستودع أو حساب متعاون فيه، التحقق بيتم تلقائيًا. غير كده (وفي GitLab وCodeberg) البوت هيرد عليك بكود زي kanz-XXXX — حطه في ملف اسمه KANZ-VERIFY.txt في جذر المستودع.").setPositiveButton("تمام", null).show();
@@ -2624,7 +2677,7 @@ public class MainActivity extends Activity {
         case 17: push(LiteUI.bagPage(this)); break;
         case 18: mk("وفّرت " + mb(sp.getLong("saved", 0)) + " من غير ما تنزّل ملفات كاملة", Toast.LENGTH_LONG).show(); break;
         case 19: mk("التطبيقات محفوظة: " + all.size() + " تطبيق (منهم " + (rc == null ? 0 : rc.size()) + " من التحديثات المحفوظة، نسخة r" + rcRev + "). الباقي مدمج في التطبيق.", Toast.LENGTH_LONG).show(); syncRemote(true); break;
-        default: new TB(this).setTitle("كنز 4.65").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة التطبيقات؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة التطبيقات: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
+        default: new TB(this).setTitle("كنز 4.67").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة التطبيقات؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة التطبيقات: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();
   }
