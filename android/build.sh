@@ -19,7 +19,7 @@ NAYR_SO=${NAYR_SO:-/home/sandbox/work/nayr/target/aarch64-linux-android/release/
 rm -rf out && mkdir -p out/res out/cls
 $BT/aapt2 compile --dir app/res -o out/res.zip
 $BT/aapt2 link -o out/base.apk -I $AJ --manifest app/AndroidManifest.xml \
-  --min-sdk-version 24 --target-sdk-version 33 out/res.zip --java out/gen
+  --min-sdk-version 24 --target-sdk-version 34 --compile-sdk-version-code 34 --compile-sdk-version-name 14 out/res.zip --java out/gen
 javac -encoding UTF-8 -nowarn -source 8 -target 8 -cp $AJ -d out/cls $(find app/src out/gen -name '*.java')
 $BT/d8 --min-api 24 --lib $AJ --output out $(find out/cls -name '*.class')
 

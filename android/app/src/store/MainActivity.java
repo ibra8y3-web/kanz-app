@@ -71,7 +71,12 @@ public class MainActivity extends Activity {
   Handler ui = new Handler(Looper.getMainLooper());
   ExecutorService net = Executors.newFixedThreadPool(5);
   final Set<String> miss = Collections.synchronizedSet(new HashSet<String>());
-  LruCache<String, Bitmap> cache = new LruCache<>(400);
+  // icons are cached by BYTES, not by entry count: 400 full-size bitmaps is over 100 MB and was
+  // the next out-of-memory waiting to happen. Cap at an eighth of the heap.
+  final int iconCacheBytes = Math.max(6 * 1024 * 1024, (int) (Runtime.getRuntime().maxMemory() / 8));
+  LruCache<String, Bitmap> cache = new LruCache<String, Bitmap>(iconCacheBytes) {
+    @Override protected int sizeOf(String k, Bitmap b) { return b == null ? 0 : b.getByteCount(); }
+  };
   Set<String> downloading = Collections.synchronizedSet(new HashSet<String>());
   Map<String, String> dlMsg = new ConcurrentHashMap<>();
   Map<String, Integer> dlProg = new ConcurrentHashMap<>();
@@ -80,7 +85,7 @@ public class MainActivity extends Activity {
   int tab = 0; String dlFilter = "all";
   ArrayList<View> stack = new ArrayList<>();
   String curKey; TextView dlText; ProgressBar dlBar; LinearLayout detailBox; Runnable detailFill;
-  boolean loaded;
+  boolean loaded, safeRun;
   String ghQuery = ""; List<JSONObject> ghResults = new ArrayList<>(); String ghStatus = "";
   BroadcastReceiver pkgRx;
 
@@ -90,6 +95,24 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     sp = getSharedPreferences("s", 0);
+    // If anything kills the app, leave the trace on the phone and come up safe next time: one run
+    // without the external catalog instead of the same crash again.
+    try {
+      final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+      Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+        try {
+          File f = new File(getFilesDir(), "crash.txt");
+          if (f.length() > 200000) f.delete();
+          FileWriter fw = new FileWriter(f, true);
+          fw.write(new Date().toString() + "  " + t.getName() + "\n" + android.util.Log.getStackTraceString(e) + "\n\n");
+          fw.close();
+          sp.edit().putBoolean("safe", true).apply();
+        } catch (Throwable ig) { }
+        if (prev != null) prev.uncaughtException(t, e);
+      });
+    } catch (Throwable ig) { }
+    safeRun = sp.getBoolean("safe", false);
+    if (safeRun) { sp.edit().putBoolean("safe", false).apply(); rcMsg = "⚠ المرة اللي فاتت التطبيق وقف وهو بيحمّل قائمة التحديثات، فشغالين على الفهرس المدمج. اسحب لتحت عشان نحاول تاني."; }
     applyTheme(); loadLang(this); Dl.live = this;
     favs = new HashSet<>(sp.getStringSet("favs", new HashSet<String>()));
     loadRecs();
@@ -105,15 +128,8 @@ public class MainActivity extends Activity {
     }
     root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
     setContentView(root); getWindow().getDecorView().setBackgroundColor(BG);
-    // The loading screen is for the very first launch only: after that the catalog is already on
-    // the phone, so the list is painted as soon as it is read and the screen is never a gate again.
-    final boolean firstEver = !sp.getBoolean("everLoaded", false);
-    if (firstEver) {
-      LinearLayout sp1 = new LinearLayout(this); sp1.setOrientation(LinearLayout.VERTICAL); sp1.setGravity(Gravity.CENTER); sp1.setBackground(grad(P1, P2, 0));
-      sp1.addView(tv("كنز", 44, WHITE, true)); sp1.addView(tv("Kanz • متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false));
-      sp1.addView(tv("⏳ جاري تحميل التطبيقات…", 13, 0xFFE0E7FF, false));
-      content.addView(sp1, new FrameLayout.LayoutParams(-1, -1));
-    }
+    content.addView(splashView(), new FrameLayout.LayoutParams(-1, -1));
+    nav.setVisibility(View.GONE);
     new Thread(() -> { loadCatalog(); loadLists(); ui.post(() -> { loaded = true; sp.edit().putBoolean("everLoaded", true).apply(); CatSync.schedule(this); refreshInstalled(); show(); if (System.currentTimeMillis() - sp.getLong("rcchk", 0) > CAT_CHECK_MS) syncRemote(false); ui.removeCallbacks(tick); ui.postDelayed(tick, CAT_CHECK_MS); afterLoad(); refreshSelfVersion(); }); }).start();   // the store's own version is a network call: never in front of the list
     pkgRx = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { if (loaded) { refreshInstalled(); refreshCurrent(); } } };
     IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REPLACED); f.addAction(Intent.ACTION_PACKAGE_REMOVED); f.addDataScheme("package");
@@ -136,8 +152,25 @@ public class MainActivity extends Activity {
     else super.onBackPressed();
   }
 
+  View splashView() {
+    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER); l.setBackgroundColor(P1);
+    ImageView iv = new ImageView(this);
+    int id = getResources().getIdentifier("ic_launcher", "mipmap", getPackageName());
+    if (id != 0) iv.setImageResource(id); else iv.setImageBitmap(letter("store.almasdar", "كنز"));
+    l.addView(iv, new LinearLayout.LayoutParams(dp(112), dp(112)));
+    TextView t1 = tv("كنز", 34, WHITE, true); t1.setGravity(Gravity.CENTER); t1.setPadding(0, dp(16), 0, 0); l.addView(t1);
+    TextView t2 = tv("متجر التطبيقات المفتوحة", 14, 0xFFE0E7FF, false); t2.setGravity(Gravity.CENTER); t2.setPadding(0, dp(6), 0, 0); l.addView(t2);
+    TextView t3 = tv("انتظر من فضلك…", 13, 0xFF9CA3AF, false); t3.setGravity(Gravity.CENTER); t3.setPadding(0, dp(28), 0, dp(10)); l.addView(t3);
+    ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    pb.setIndeterminate(true); pb.setMax(1000);
+    try { pb.getIndeterminateDrawable().setColorFilter(0xFF9CA3AF, android.graphics.PorterDuff.Mode.SRC_IN); } catch (Throwable th) { }
+    LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(dp(120), dp(3)); lp2.gravity = Gravity.CENTER; l.addView(pb, lp2);
+    return l;
+  }
+
   void show() {
     if (!loaded) return;
+    if (nav != null && nav.getVisibility() != View.VISIBLE) nav.setVisibility(View.VISIBLE);
     for (int i = 0; i < 4; i++) { navItems[i].setTextColor(i == tab ? PRIMARY : SUB); navItems[i].setTypeface(i == tab ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); }
     int up = 0; for (App a : all) if (hasUpdate(a)) up++;
     navItems[3].setText(tr("🔄\nالتحديثات" + (up > 0 ? " (" + up + ")" : "")));
@@ -319,9 +352,18 @@ public class MainActivity extends Activity {
       r.close();
       Collections.sort(all, (x, y) -> x.lname.compareTo(y.lname));
     } catch (Exception e) { }
-    try { loadRemote(); } catch (Exception e) { }
-    try { if (rc.isEmpty()) seedFromAsset(); } catch (Exception e) { }
-    try { mergeRemote(); } catch (Exception e) { }
+    // an Error here (memory, most of all) used to take the whole process down while the splash was
+    // still on screen. Now it falls back to the bundled catalog and says so.
+    try {
+      if (!safeRun) {
+        try { loadRemote(); } catch (Throwable e) { }
+        try { if (rc.isEmpty()) seedFromAsset(); } catch (Throwable e) { }
+        try { mergeRemote(); } catch (Throwable e) { }
+      }
+    } catch (Throwable e) {
+      try { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; versCache.evictAll(); rcFile().delete(); } catch (Throwable ig) { }
+      rcMsg = "⚠ تعذّر تحميل قائمة التحديثات، شغالين على الفهرس المدمج. اسحب لتحت عشان نحاول تاني.";
+    }
     try { classifyAsync(); } catch (Exception e) { }
     try { prefetchIcons(); } catch (Exception e) { }
   }
@@ -348,7 +390,20 @@ public class MainActivity extends Activity {
   }
 
   boolean isInstalled(App a) { if (a.gh != null) { Rec r = recs.get(a.pk); return r != null && r.state == 3; } return installed.containsKey(a.pk); }
-  boolean hasUpdate(App a) { if (a.gh != null) { Rec r = recs.get(a.pk); String t = sp.getString("ghv:" + a.pk, ""); return r != null && r.state == 3 && !t.isEmpty() && !t.equals(a.vn); } Inst i = installed.get(a.pk); return i != null && i.vc < topVc(a) && !i.vn.equals(topVn(a)); }
+  boolean hasUpdate(App a) {
+    if (a.gh != null) {
+      Rec r = recs.get(a.pk); if (r == null || r.state != 3) return false;
+      String cur = (r.pkg == null || !installed.containsKey(r.pkg)) ? sp.getString("ghv:" + a.pk, "") : installed.get(r.pkg).vn;
+      String latest = a.vn != null ? a.vn : "";
+      if (cur == null || cur.isEmpty() || latest.isEmpty()) return false;
+      return newerVer(latest, cur);
+    }
+    Inst i = installed.get(a.pk); if (i == null) return false;
+    String latest = topVn(a);
+    if (latest == null || latest.isEmpty()) return false;
+    if (!i.vn.isEmpty()) { if (newerVer(latest, i.vn)) return true; if (newerVer(i.vn, latest)) return false; }
+    return i.vc < topVc(a) && !i.vn.equals(latest);
+  }
 
   void loadRecs() {
     try {
@@ -609,7 +664,16 @@ public class MainActivity extends Activity {
     });
   }
 
-  Bitmap decode(File f) { BitmapFactory.Options op = new BitmapFactory.Options(); op.inSampleSize = 2; return BitmapFactory.decodeFile(f.getPath(), op); }
+  // decode straight to the size a row needs instead of half the source: a 512 px icon used to land
+  // in memory at 256x256 (262 KB) and the cache kept hundreds of them.
+  Bitmap decode(File f) {
+    BitmapFactory.Options op = new BitmapFactory.Options(); op.inJustDecodeBounds = true;
+    BitmapFactory.decodeFile(f.getPath(), op);
+    int want = dp(96), s = 1;
+    while (op.outWidth / (s * 2) >= want && op.outHeight / (s * 2) >= want) s *= 2;
+    op = new BitmapFactory.Options(); op.inSampleSize = s;
+    return BitmapFactory.decodeFile(f.getPath(), op);
+  }
 
   // ================= rows =================
   // the row button that was in 4.33: a downloaded, not installed file installs straight from its row
@@ -756,7 +820,7 @@ public class MainActivity extends Activity {
   int installedCount() { int n = 0; for (App a : all) if (isInstalled(a)) n++; return n; }
 
   // the store lists itself first on home, with its own install/update state
-  static boolean newerVer(String latest, String cur) {
+  public static boolean newerVer(String latest, String cur) {
     try {
       String[] a = latest.replaceFirst("^[vV]", "").trim().split("[^0-9]+"), b = cur.replaceFirst("^[vV]", "").trim().split("[^0-9]+");
       for (int i = 0; i < Math.max(a.length, b.length); i++) {
@@ -1184,19 +1248,38 @@ public class MainActivity extends Activity {
     if (!canInstall()) return;
     if (full.equals(SELF_ID) || full.equals(SELF_ID2)) {   // the store's own APK: always use the fresh hash/size from app.json (the catalog can lag behind a new upload)
       new Thread(() -> {
-        JSONObject use = a;
-        for (String base : shareBases()) {
-          try { JSONObject j = new JSONObject(AutoUpd.get(base + "app.json?t=" + System.currentTimeMillis(), 12000)); JSONObject b = new JSONObject(a.toString()); b.put("digest", "sha256:" + j.getString("sha256")); b.put("size", j.optLong("size")); b.put("browser_download_url", base + j.optString("file", "kanz.apk") + "?t=" + System.currentTimeMillis()); use = b; sp.edit().putString("catbase_ok", base).apply(); break; } catch (Exception e) { }
+        JSONObject use = a; List<String> mirrors = new ArrayList<>();
+        LinkedHashSet<String> bases = new LinkedHashSet<>(Arrays.asList(shareBases()));
+        bases.add("https://ibra8y3-web.github.io/kanz/");
+        for (String base : bases) {
+          try {
+            JSONObject j = new JSONObject(AutoUpd.get(base + "app.json?t=" + System.currentTimeMillis(), 12000));
+            JSONObject b = new JSONObject(a.toString());
+            b.put("digest", "sha256:" + j.getString("sha256")); b.put("size", j.optLong("size"));
+            String u = base + j.optString("file", "kanz.apk") + "?t=" + System.currentTimeMillis();
+            b.put("browser_download_url", u);
+            if (mirrors.isEmpty()) { use = b; sp.edit().putString("catbase_ok", base).apply(); }
+            mirrors.add(u);
+          } catch (Exception e) { }
         }
-        final JSONObject fu = use; ui.post(() -> ghDownload2(full, fu));
+        final JSONObject fu = use; final List<String> fm = mirrors;
+        ui.post(() -> ghDownload2(full, fu, fm));
       }).start(); return;
     }
-    ghDownload2(full, a);
+    ghDownload2(full, a, null);
   }
-  void ghDownload2(final String full, final JSONObject a) {
+  void ghDownload2(final String full, final JSONObject a) { ghDownload2(full, a, null); }
+  void ghDownload2(final String full, final JSONObject a, List<String> mirrors) {
     String key = "gh:" + full; String url = a.optString("browser_download_url"), nm = a.optString("name"); String dg = a.isNull("digest") ? "" : a.optString("digest", "");
-    List<String> urls = new ArrayList<>(); urls.add(url);
-    enqueue(key, full.substring(full.indexOf('/') + 1), "", true, urls, "gh_" + (full + "_" + nm).replaceAll("[^A-Za-z0-9._-]", "_"), dg.startsWith("sha256:") ? dg.substring(7) : "", sp.getBoolean("wifionly", false), false, a.optString("tag"));
+    List<String> urls = new ArrayList<>();
+    if (mirrors == null || mirrors.isEmpty()) { if (!url.isEmpty()) urls.add(url); } else urls.addAll(mirrors);
+    if (!url.isEmpty() && !urls.contains(url)) urls.add(url);
+    if (urls.isEmpty()) urls.add(curBase() + "kanz.apk");
+    boolean self = full.equals(SELF_ID) || full.equals(SELF_ID2);
+    String tag = a.optString("tag", "").replaceAll("[^0-9.]", "");
+    String nm2 = self ? "كنز " + tag : full.substring(full.indexOf('/') + 1);
+    String file = self ? "kanz-" + tag + ".apk" : "gh_" + (full + "_" + nm).replaceAll("[^A-Za-z0-9._-]", "_");
+    enqueue(key, nm2, "", true, urls, file, dg.startsWith("sha256:") ? dg.substring(7) : "", sp.getBoolean("wifionly", false), false, a.optString("tag"));
   }
 
   // ======== Kanz remote catalog (built by the crawler in the user's catalog repo) ========
@@ -1241,21 +1324,59 @@ public class MainActivity extends Activity {
   }
   boolean metered() { try { return ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).isActiveNetworkMetered(); } catch (Exception e) { return true; } }
 
+  File rcFile() { return new File(getFilesDir(), "rc2.jsonl"); }
+
+  /** one line of rc2.jsonl read as UTF-8 bytes (a raw byte read per char, so Arabic survives the trip);
+   *  span receives the line's byte offset and length, which is how vers() finds it again later. */
+  static String readLineUtf8(InputStream in, byte[] buf, int[] st, long[] pos, long[] span) throws IOException {
+    ByteArrayOutputStream b = new ByteArrayOutputStream(512);
+    long start = pos[0];
+    while (true) {
+      if (st[0] >= st[1]) { st[1] = in.read(buf, 0, buf.length); st[0] = 0; if (st[1] <= 0) break; }
+      byte c = buf[st[0]++]; pos[0]++;
+      if (c == '\n') break;
+      if (c != '\r') b.write(c);
+    }
+    if (b.size() == 0 && pos[0] == start) return null;
+    if (span != null) { span[0] = start; span[1] = pos[0] - start; }
+    return new String(b.toByteArray(), "UTF-8");
+  }
+
+  /**
+   * The whole external catalog used to be parsed into memory at startup, version history included:
+   * 64 MB on disk and 240k version entries, which is what killed the app on a phone with little RAM.
+   * The file now carries the newest version ("v0") and the earliest date ("adx") on every line, so
+   * the map holds only what the lists need; the history is read back from disk by offset when an app
+   * page opens. A file written by an older version of the app is dropped and rebuilt by the next sync.
+   */
   void loadRemote() {
     if (rc != null) return; rc = new LinkedHashMap<>(); rcRev = 0; rcGen = "";
     boolean ok = false;
     try {
-      File f = new File(getFilesDir(), "rc2.jsonl");
+      File f = rcFile();
       if (f.isFile() && f.length() > 0) {
-        BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"), 1 << 16);
-        String l = r.readLine();
+        InputStream r = new BufferedInputStream(new FileInputStream(f), 1 << 16);
+        byte[] buf = new byte[1 << 16]; int[] st = {0, 0}; long[] pos = {0}; long[] span = new long[2];
+        String l = readLineUtf8(r, buf, st, pos, null);
         if (l == null) throw new IOException("empty");
-        JSONObject h = new JSONObject(l); rcRev = h.optLong("rev"); rcGen = h.optString("gen");
-        while ((l = r.readLine()) != null) { if (l.trim().isEmpty()) continue; JSONObject x = new JSONObject(l); rc.put(x.getString("id"), x); }
+        JSONObject h = new JSONObject(l);
+        if (h.optInt("v") != 2) throw new IOException("old format");
+        rcRev = h.optLong("rev"); rcGen = h.optString("gen");
+        while ((l = readLineUtf8(r, buf, st, pos, span)) != null) {
+          if (l.trim().isEmpty()) continue;
+          JSONObject x = new JSONObject(l);
+          x.remove("vs");
+          x.put("ro", span[0]); x.put("rl", span[1]);
+          rc.put(x.getString("id"), x);
+        }
         r.close(); ok = !rc.isEmpty();
       }
-    } catch (Exception e) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; ok = false; }
-    if (!ok) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; try { new File(getFilesDir(), "rc2.jsonl").delete(); } catch (Exception e) { } }
+    } catch (Throwable e) { rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; ok = false; }
+    if (!ok) {
+      rc = new LinkedHashMap<>(); rcRev = 0; rcGen = ""; versCache.evictAll();
+      try { rcFile().delete(); } catch (Exception e) { }
+      sp.edit().putLong("rcchk", 0).apply();   // nothing on the phone: fetch the catalog again on this launch
+    }
   }
 
   /**
@@ -1276,7 +1397,7 @@ public class MainActivity extends Activity {
         String k = jr.nextName();
         if (k.equals("apps")) {
           jr.beginArray();
-          while (jr.hasNext()) { JSONObject x = (JSONObject) readVal(jr); Object v = x.opt("v"); x.put("vs", v == null ? "[]" : v.toString()); x.remove("v"); nm.put(x.getString("id"), x); }
+          while (jr.hasNext()) { JSONObject x = (JSONObject) readVal(jr); prepEntry(x); nm.put(x.getString("id"), x); }
           jr.endArray();
         } else if (k.equals("rev")) rev = jr.nextLong();
         else if (k.equals("gen")) gen = jr.nextString();
@@ -1284,21 +1405,125 @@ public class MainActivity extends Activity {
       }
       jr.endObject(); jr.close();
       if (nm.isEmpty()) return;
+      writeRemoteFile(nm, rev, gen);
       rc = nm; rcRev = rev; rcGen = gen;
-      saveRemote();
     } catch (Throwable t) {
       // A seed that cannot be read must not stop the app: the sync fills it in.
     } finally { try { if (in != null) in.close(); } catch (Exception e) { } }
   }
 
-  void saveRemote() throws Exception {
-    File t = new File(getFilesDir(), "rc2.tmp"); BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(t), "UTF-8"), 1 << 16);
-    JSONObject h = new JSONObject(); h.put("rev", rcRev); h.put("gen", rcGen); w.write(h.toString()); w.write("\n");
-    for (JSONObject x : rc.values()) { w.write(x.toString()); w.write("\n"); }
-    w.close(); File d = new File(getFilesDir(), "rc2.jsonl"); d.delete(); t.renameTo(d);
+  /** one catalog entry as we keep it: the history as text, plus the newest version and the earliest date */
+  void prepEntry(JSONObject x) {
+    try {
+      JSONArray va = x.optJSONArray("v");
+      JSONArray pick = null; long adx = 0;
+      if (va != null) for (int i = 0; i < va.length(); i++) {
+        JSONArray vv = va.optJSONArray(i); if (vv == null) continue;
+        long d = ts(vv.optString(1)); if (adx == 0 || d < adx) adx = d;
+        if (pick == null && vv.optInt(7) == 0 && vv.optInt(8) == 0) pick = vv;
+      }
+      if (pick == null && va != null) pick = va.optJSONArray(0);
+      x.put("vs", va == null ? "[]" : va.toString()); x.remove("v");
+      if (pick != null) x.put("v0", pick.toString());
+      x.put("adx", adx);
+    } catch (Throwable e) { }
   }
 
-  JSONArray vers(JSONObject a) { try { String s = a.optString("vs", ""); return s.isEmpty() ? new JSONArray() : new JSONArray(s); } catch (Exception e) { return new JSONArray(); } }
+  /**
+   * Writes rc2.jsonl: the header, then every app's line, and sets each entry's offset and length so
+   * its version history can be read back from disk instead of being held in memory.
+   * Entries that came from the download carry so/sl (an offset in rc2.new); entries that were already
+   * on the phone carry ro/rl in the old file, and their line is copied across unchanged.
+   */
+  void writeRemoteFile(Map<String, JSONObject> nm, long rev, String gen) throws Exception {
+    File tmp = new File(getFilesDir(), "rc2.tmp");
+    BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), "UTF-8"), 1 << 16);
+    RandomAccessFile oldr = null, newr = null;
+    try {
+    JSONObject hd = new JSONObject(); hd.put("v", 2); hd.put("rev", rev); hd.put("gen", gen);
+    String hl = hd.toString(); w.write(hl); w.write("\n");
+    long off = hl.getBytes("UTF-8").length + 1;
+    try { if (rcFile().isFile()) oldr = new RandomAccessFile(rcFile(), "r"); } catch (Exception e0) { }
+    try { newr = new RandomAccessFile(new File(getFilesDir(), "rc2.new"), "r"); } catch (Exception e0) { }
+    for (Iterator<JSONObject> it = nm.values().iterator(); it.hasNext(); ) {
+      JSONObject x = it.next();
+      byte[] b = null;
+      try {
+        if (x.has("so") && newr != null) { newr.seek(x.optLong("so")); b = new byte[(int) x.optLong("sl")]; newr.readFully(b); }
+        else if (oldr != null && x.has("ro")) {
+          long len = x.optLong("rl"); oldr.seek(x.optLong("ro")); byte[] bb = new byte[(int) len]; oldr.readFully(bb);
+          if (len > 0 && bb[(int) len - 1] == '\n') { b = new byte[(int) len - 1]; System.arraycopy(bb, 0, b, 0, b.length); } else b = bb;
+        }
+      } catch (Throwable e0) { b = null; }
+      if (b == null) {
+        if (x.has("vs")) { b = x.toString().getBytes("UTF-8"); x.remove("vs"); }   // still in memory (the bundled seed)
+        // an entry we cannot carry over must never be dropped: an app that silently vanishes from the
+        // list is worse than a sync that waits. Refuse the whole file, keep the old one, and the next
+        // sync is a full download instead of a delta.
+        else throw new IOException("KANZ_MISSING_LINE " + x.optString("id"));
+      }
+      w.write(new String(b, "UTF-8")); w.write("\n");
+      x.remove("so"); x.remove("sl");
+      x.put("ro", off); x.put("rl", (long) b.length);
+      off += b.length + 1;
+    }
+    w.close(); w = null;
+    try { if (newr != null) newr.close(); } catch (Exception e0) { }
+    try { if (oldr != null) oldr.close(); } catch (Exception e0) { }
+    try { new File(getFilesDir(), "rc2.new").delete(); } catch (Exception e0) { }
+    File df = rcFile();
+    if (!tmp.renameTo(df)) { df.delete(); tmp.renameTo(df); }   // rename replaces on Android; the delete is only a fallback
+    } finally {
+      try { if (w != null) w.close(); } catch (Exception e0) { }
+      try { if (newr != null) newr.close(); } catch (Exception e0) { }
+      try { if (oldr != null) oldr.close(); } catch (Exception e0) { }
+      try { if (tmp.exists()) tmp.delete(); } catch (Exception e0) { }
+    }
+  }
+
+  // (the old saveRemote is gone: writeRemoteFile writes the v2 format every time)
+
+  final LruCache<String, JSONArray> versCache = new LruCache<>(16);
+
+  JSONArray vers(JSONObject a) {
+    try {
+      String s = a.optString("vs", "");
+      if (!s.isEmpty()) return new JSONArray(s);
+      String id = a.optString("id");
+      JSONArray c = versCache.get(id);
+      if (c != null) return c;
+      JSONArray out = versFromDisk(a);
+      if (out == null) return new JSONArray();
+      versCache.put(id, out);
+      return out;
+    } catch (Throwable e) { return new JSONArray(); }
+  }
+
+  /** the app's whole version list, read from its own line in rc2.jsonl, the only place it is kept */
+  JSONArray versFromDisk(JSONObject a) {
+    if (!a.has("ro")) return null;
+    try {
+      RandomAccessFile f = new RandomAccessFile(rcFile(), "r");
+      f.seek(a.optLong("ro"));
+      byte[] b = new byte[(int) a.optLong("rl")];
+      f.readFully(b); f.close();
+      return new JSONArray(new JSONObject(new String(b, "UTF-8")).optString("vs", "[]"));
+    } catch (Throwable e) { return null; }
+  }
+
+  /** the version the lists should use: the newest usable one, already chosen when the line was written */
+  JSONArray versNewest(JSONObject o, String abi) {
+    JSONArray v0 = null;
+    String s = o.optString("v0", "");
+    if (!s.isEmpty()) { try { v0 = new JSONArray(s); } catch (Exception e) { v0 = null; } }
+    if (v0 == null) {
+      JSONArray vs = vers(o); if (vs.length() == 0) return null;
+      for (int i = 0; i < vs.length(); i++) { JSONArray v = vs.optJSONArray(i); if (v != null && v.optInt(7) == 0 && v.optInt(8) == 0) { v0 = v; break; } }
+      if (v0 == null) v0 = vs.optJSONArray(0);
+      for (int i = 0; v0 != null && i < vs.length(); i++) { JSONArray v = vs.optJSONArray(i); if (v != null && v.optString(0).equals(v0.optString(0)) && v.optString(2).toLowerCase(Locale.ROOT).contains(abi)) { v0 = v; break; } }
+    }
+    return v0;
+  }
 
   Object readVal(android.util.JsonReader jr) throws Exception {
     switch (jr.peek()) {
@@ -1333,7 +1558,7 @@ public class MainActivity extends Activity {
         lastMetaRev = rev;
         sp.edit().putLong("rcchk", System.currentTimeMillis()).apply();
         if (rev == rcRev && !rc.isEmpty()) { rcPending = 0; ui.post(() -> { syncing = false; rcStatus = "التطبيقات محدّثة ✅"; if (manual) { rcMsg = "✅ التطبيقات محدّثة (" + rc.size() + " تطبيق إضافي)"; if (tab == 0 && stack.isEmpty()) show(); } if (manual) mk("التطبيقات محدّثة (" + rc.size() + " تطبيق من مصدر خارجي)", Toast.LENGTH_SHORT).show(); }); return; }
-        final boolean useDelta = rcRev > 0 && rcRev >= m.optLong("delta_base", Long.MAX_VALUE) && !rc.isEmpty();
+        final boolean useDelta = rcRev > 0 && rcRev >= m.optLong("delta_base", Long.MAX_VALUE) && !rc.isEmpty() && !sp.getBoolean("needfull", false);
         final long bytes = useDelta ? m.optLong("delta_bytes") : m.optLong("full_bytes");
         final boolean first = rc.isEmpty(); final boolean met = metered();
         ui.post(() -> {
@@ -1352,6 +1577,9 @@ public class MainActivity extends Activity {
         if (pf.exists() && sp.getLong("prerev", -1) == lastMetaRev && sp.getBoolean("predelta", false) == delta) { try { FileInputStream fi = new FileInputStream(pf); ByteArrayOutputStream bo0 = new ByteArrayOutputStream(); byte[] b0 = new byte[16384]; int n0; while ((n0 = fi.read(b0)) > 0) bo0.write(b0, 0, n0); fi.close(); gz = bo0.toByteArray(); } catch (Exception e0) { gz = null; } }
         if (gz == null) gz = httpBytesAny(delta ? "delta.json.gz" : "catalog.json.gz");
         android.util.JsonReader jr = new android.util.JsonReader(new InputStreamReader(new java.util.zip.GZIPInputStream(new ByteArrayInputStream(gz)), "UTF-8"));
+        File scratch = new File(getFilesDir(), "rc2.new");
+        BufferedWriter sw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(scratch), "UTF-8"), 1 << 16);
+        long soff = 0;
         Map<String, JSONObject> nm = delta ? new LinkedHashMap<>(rc) : new LinkedHashMap<String, JSONObject>(); final int before = nm.size();
         long rev = 0; String gen = "";
         jr.beginObject();
@@ -1359,18 +1587,31 @@ public class MainActivity extends Activity {
           String k = jr.nextName();
           if (k.equals("apps")) {
             jr.beginArray();
-            while (jr.hasNext()) { JSONObject x = (JSONObject) readVal(jr); Object v = x.opt("v"); x.put("vs", v == null ? "[]" : v.toString()); x.remove("v"); nm.put(x.getString("id"), x); }
+            while (jr.hasNext()) {
+              JSONObject x = (JSONObject) readVal(jr);
+              prepEntry(x);
+              String line = x.toString(); byte[] lb = line.getBytes("UTF-8");
+              sw.write(line); sw.write("\n");
+              x.remove("vs");
+              x.put("so", soff); x.put("sl", (long) lb.length);
+              soff += lb.length + 1;
+              nm.put(x.getString("id"), x);
+            }
             jr.endArray();
           } else if (k.equals("rev")) rev = jr.nextLong(); else if (k.equals("gen")) gen = jr.nextString(); else jr.skipValue();
         }
-        jr.endObject(); jr.close();
+        jr.endObject(); jr.close(); try { sw.close(); } catch (Exception e0) { }
         if (nm.isEmpty() && rev == 0) throw new IOException("مفيش تطبيقات في التحديث");
         final int added = nm.size() - (delta ? before : 0);
-        rc = nm; rcRev = rev; rcGen = gen; saveRemote(); rcPending = 0;
+        writeRemoteFile(nm, rev, gen);
+        sp.edit().putBoolean("needfull", false).apply();
+        rc = nm; rcRev = rev; rcGen = gen; rcPending = 0;
         new File(getFilesDir(), "pre.gz").delete(); miss.clear();
         final int prevTotal = before;
         ui.post(() -> { syncing = false; mergeRemote(); rcMsg = delta ? (added > 0 ? "✅ تم تحديث التطبيقات: +" + added + " تطبيق جديد" : "✅ تم تحديث التطبيقات (تحديثات على تطبيقات موجودة)") : "✅ تم تحميل التطبيقات: " + rc.size() + " تطبيق"; if (manual) mk(rcMsg, Toast.LENGTH_SHORT).show(); if (stack.isEmpty()) show(); });
-      } catch (final Throwable e) { ui.post(() -> { syncing = false; rcMsg = "⚠ تعذّر تحديث التطبيقات، هنحاول تاني. (" + e.getClass().getSimpleName() + ")"; if (manual) mk(rcMsg, Toast.LENGTH_LONG).show(); if (tab == 0 && stack.isEmpty()) show(); }); }
+      } catch (final Throwable e) {
+        if (String.valueOf(e.getMessage()).contains("KANZ_MISSING_LINE")) sp.edit().putBoolean("needfull", true).apply();
+        ui.post(() -> { syncing = false; rcMsg = "⚠ تعذّر تحديث التطبيقات، هنحاول تاني. (" + e.getClass().getSimpleName() + ")"; if (manual) mk(rcMsg, Toast.LENGTH_LONG).show(); if (tab == 0 && stack.isEmpty()) show(); }); }
     }).start();
   }
 
@@ -1381,17 +1622,13 @@ public class MainActivity extends Activity {
     int other = cats.length - 1; Map<String, Integer> ci = new HashMap<>(); for (int i = 0; i < cats.length; i++) ci.put(cats[i], i);
     String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0].toLowerCase(Locale.ROOT) : "";
     for (JSONObject o : rc.values()) {
-      JSONArray vs = vers(o); if (vs.length() == 0) continue;
       String dup = o.optString("dup", ""); if (!o.isNull("dup") && dup.length() > 0) continue;
       if (o.optInt("arch") == 1) continue;
-      JSONArray v0 = null; for (int i = 0; i < vs.length(); i++) { JSONArray v = vs.optJSONArray(i); if (v.optInt(7) == 0 && v.optInt(8) == 0) { v0 = v; break; } }
-      if (v0 == null) v0 = vs.optJSONArray(0);
-      // prefer the file matching the phone's ABI inside the latest tag
-      for (int i = 0; i < vs.length(); i++) { JSONArray v = vs.optJSONArray(i); if (v.optString(0).equals(v0.optString(0)) && v.optString(2).toLowerCase(Locale.ROOT).contains(abi)) { v0 = v; break; } }
+      JSONArray v0 = versNewest(o, abi); if (v0 == null) continue;
       App a = new App(); String id = o.optString("id"); a.pk = "gh:" + id; a.gh = o; a.name = o.optString("n"); a.sum = o.optString("d"); a.lic = o.optString("l"); a.apk = ""; a.sha = v0.optString(4);
       a.size = v0.optLong(3); a.vn = v0.optString(0); a.vc = 0; a.icon = o.optInt("ic") == 1 ? ICON_BASE + "icons/" + id.replaceAll("[^A-Za-z0-9._-]", "_") + ".webp" : ""; a.af = ""; a.web = o.optString("u"); a.src = o.optString("h"); a.repo = REPO_NAMES.length - 1; a.desc = a.sum; a.minSdk = 0;
       Integer c = ci.get(o.optString("c")); int cc = c == null ? other : c; a.cats = new int[]{cc};
-      a.upd = ts(v0.optString(1)); long ad = a.upd; for (int i = 0; i < vs.length(); i++) ad = Math.min(ad, ts(vs.optJSONArray(i).optString(1))); a.added = Math.max(ad, ts(o.optString("add")) > 0 ? Math.min(ts(o.optString("add")), a.upd) : ad);
+      a.upd = ts(v0.optString(1)); long ad = o.optLong("adx", 0); if (ad <= 0) ad = a.upd; a.added = Math.max(ad, ts(o.optString("add")) > 0 ? Math.min(ts(o.optString("add")), a.upd) : ad);
       a.lname = a.name.toLowerCase(Locale.ROOT); a.lsum = a.sum.toLowerCase(Locale.ROOT);
       all.add(a); byPk.put(a.pk, a);
     }
@@ -2318,12 +2555,36 @@ public class MainActivity extends Activity {
   int compatCount() { int n = 0; for (App a : all) if (a.ok) n++; return n; }
   String langName() { for (String[] l : LANGS) if (l[0].equals(lang)) return l[1]; return lang; }
 
+  // The developer menu used to send everyone to the API page. These are the real targets, and
+  // dev.json can move them without a rebuild; the constants are the fallback when it cannot be read.
+  static final String DEV_JSON = "https://kanz-store.pages.dev/dev.json";
+  static final String DEV_SUBMIT = "https://kanz-store.pages.dev/submit/";
+  static final String DEV_STATUS = "https://github.com/ibra8y3-web/kanz/issues?q=is%3Aissue+label%3Asubmit-app";
+  static final String DEV_HOW = "https://kanz-store.pages.dev/submit/#verify";
+
+  String devUrl(String k, String fallback) { String v = sp.getString("dev:" + k, ""); return v.startsWith("https://") ? v : fallback; }
+
+  /** reads dev.json when the menu is opened — never on the startup path, and failure changes nothing */
+  void devSync() {
+    new Thread(() -> {
+      try {
+        JSONObject j = new JSONObject(AutoUpd.get(DEV_JSON + "?t=" + System.currentTimeMillis(), 8000));
+        JSONObject o = j.optJSONObject("developer"); if (o == null) o = j;
+        String a = o.optString("submit", ""), b = o.optString("status", ""), c = o.optString("how", "");
+        if (a.startsWith("https://")) sp.edit().putString("dev:submit", a).apply();
+        if (b.startsWith("https://")) sp.edit().putString("dev:status", b).apply();
+        if (c.startsWith("https://")) sp.edit().putString("dev:how", c).apply();
+      } catch (Throwable e) { }
+    }).start();
+  }
+
   void devDialog() {
+    devSync();
     final String[] d = {"📤 قدّم تطبيقك", "📋 حالة طلبات التقديم", "ℹ إزاي بيشتغل التقديم والربط؟"};
     new TB(this).setTitle("🛠 للمطورين").setItems(d, (dd, k) -> {
-      if (k == 2) { new TB(this).setTitle("إزاي بيشتغل التقديم والربط؟").setMessage("التقديم: قدّم رابط تطبيقك من GitHub أو GitLab أو Codeberg أو صفحته على F-Droid — المتجر مفتوح المصدر بس، فرابط APK لوحده مرفوض. الطلب بيتسجل في طابور المراجعة، والمحرك بيفحصه في التشغيل الجاي (كل 30 دقيقة تقريبًا): الترخيص وملف التثبيت وبصمة SHA-256 والصلاحيات والمتتبعين، وبيرد على نفس الـ Issue بالنتيجة. الحد الأقصى 5 طلبات مفتوحة لكل مطور.\n\nالقبول: تطبيقات المطورين الموثوقين (ليهم تطبيق في المتجر) بتدخل لوحدها لو مفيش ملاحظات والملكية مثبتة؛ غير كده بتستنى مراجعة صاحب المتجر.\n\nالربط (إثبات الملكية): على GitHub لو قدّمت من حساب صاحب المستودع أو حساب متعاون فيه، التحقق بيتم تلقائيًا. غير كده (وفي GitLab وCodeberg) البوت هيرد عليك بكود زي kanz-XXXX — حطه في ملف اسمه KANZ-VERIFY.txt في جذر المستودع وهيتم التحقق في التشغيل الجاي.").setPositiveButton("تمام", null).show(); return; }
-      String u = SITE + "developers/";
-      try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { }
+      String u = k == 0 ? devUrl("submit", DEV_SUBMIT) : k == 1 ? devUrl("status", DEV_STATUS) : devUrl("how", DEV_HOW);
+      try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); return; } catch (Exception e) { }
+      if (k == 2) new TB(this).setTitle("إزاي بيشتغل التقديم والربط؟").setMessage("التقديم: قدّم رابط تطبيقك من GitHub أو GitLab أو Codeberg أو صفحته على F-Droid — المتجر مفتوح المصدر بس، فرابط APK لوحده مرفوض. الطلب بيتسجل في طابور المراجعة، والمحرك بيفحصه في التشغيل الجاي: الترخيص وملف التثبيت وبصمة SHA-256 والصلاحيات والمتتبعين، وبيرد على نفس الـ Issue بالنتيجة.\n\nالربط (إثبات الملكية): لو قدّمت من حساب صاحب المستودع أو حساب متعاون فيه، التحقق بيتم تلقائيًا. غير كده (وفي GitLab وCodeberg) البوت هيرد عليك بكود زي kanz-XXXX — حطه في ملف اسمه KANZ-VERIFY.txt في جذر المستودع.").setPositiveButton("تمام", null).show();
     }).show();
   }
 
@@ -2363,7 +2624,7 @@ public class MainActivity extends Activity {
         case 17: push(LiteUI.bagPage(this)); break;
         case 18: mk("وفّرت " + mb(sp.getLong("saved", 0)) + " من غير ما تنزّل ملفات كاملة", Toast.LENGTH_LONG).show(); break;
         case 19: mk("التطبيقات محفوظة: " + all.size() + " تطبيق (منهم " + (rc == null ? 0 : rc.size()) + " من التحديثات المحفوظة، نسخة r" + rcRev + "). الباقي مدمج في التطبيق.", Toast.LENGTH_LONG).show(); syncRemote(true); break;
-        default: new TB(this).setTitle("كنز 4.51").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة التطبيقات؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة التطبيقات: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
+        default: new TB(this).setTitle("كنز 4.65").setMessage("متجر لتطبيقات أندرويد المفتوحة المصدر والمجانية فقط.\n\n• الفهرس: " + all.size() + " تطبيق (متوافق مع جهازك: " + compatCount() + "). الرقم الإجمالي نفسه على كل الأجهزة لنفس نسخة التطبيقات؛ المتوافق بيختلف حسب أندرويد والمعالج.\n• نسخة التطبيقات: " + (rcRev > 0 ? "r" + rcRev + " • " + rcGen : "المدمج فقط") + "\n• بنتأكد من البصمة (SHA-256) لما تكون متاحة، وبنعرض الأذونات والمتتبّعات قبل التثبيت.\n• التحميل في الخلفية وبيكمل من حيث وقف.\n• مصادر إضافية غير مُراجَعة يدويًا.").setPositiveButton("تمام", null).show();
       }
     }).show();
   }

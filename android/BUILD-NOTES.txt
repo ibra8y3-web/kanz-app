@@ -1,0 +1,23 @@
+Kanz 4.65 app source — the tree this APK was built from.
+
+Contents
+  app/      the android project (AndroidManifest.xml, src/store/*.java, res/, assets/)
+  build.sh  the exact build script used
+  sign.sh   the signing script used (it reads the keystore path and password from
+            environment variables; no keystore, key or password is inside this zip)
+  native/libnayr_jni.so  the JNI library the build links, taken from the published APK
+
+Build (as run for 4.65)
+  JAVA_HOME=<jdk 17>
+  BT=<build-tools 34.0.0>
+  AJ=<platforms/android-33/android.jar>
+  NAYR_SO=<this zip>/native/libnayr_jni.so
+  KANZ_KS=<his keystore>  KANZ_KS_PASS=<from him>  KANZ_KEY_ALIAS=k
+  bash build.sh      # writes out/kanz-4.49.apk — the file name is stale, the manifest
+                     # inside carries the real versionCode/versionName
+
+Version: 4.65 / versionCode 75, minSdk 24, target 34.
+Signing certificate: CN=Almasdar Store, SHA-256
+  5E:71:8A:14:35:B7:7E:F0:56:ED:6D:8D:40:88:88:87:CB:8F:E7:B7:07:7A:FF:99:DC:EC:40:A8:DA:05:DE:3E
+
+No keystore, signing config, password or other secret is included.
