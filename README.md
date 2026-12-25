@@ -1,97 +1,102 @@
 <div align="center">
   <img src="docs/icon.png" alt="Kanz app icon" width="112">
+
   <h1>Kanz · كنز</h1>
-  <p><strong>An open-source Android app store for discovering, exploring and installing free and open-source apps.</strong></p>
+  <p><strong>Your home for discovering open-source Android apps.</strong></p>
+  <p>Explore trusted open-source projects, find the apps you need, and manage downloads and updates — all in one place.</p>
+
   <p>
     <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest"><img src="https://img.shields.io/github/v/release/ibra8y3-web/kanz-app?label=Latest%20release" alt="Latest release"></a>
     <a href="https://github.com/ibra8y3-web/kanz-app/blob/main/LICENSE"><img src="https://img.shields.io/github/license/ibra8y3-web/kanz-app" alt="MIT License"></a>
     <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0 or newer">
     <a href="https://github.com/ibra8y3-web/kanz-app/actions/workflows/release.yml"><img src="https://github.com/ibra8y3-web/kanz-app/actions/workflows/release.yml/badge.svg" alt="Release workflow"></a>
   </p>
+
   <p>
-    <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk"><strong>Download Kanz APK</strong></a>
-    · <a href="https://ibra8y3-web.github.io/kanz/">Browse the catalog</a>
-    · <a href="https://github.com/ibra8y3-web/kanz">Catalog source</a>
+    <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk"><strong>⬇ Download Kanz</strong></a>
+    · <a href="https://ibra8y3-web.github.io/kanz/">Explore the catalog</a>
+    · <a href="https://github.com/ibra8y3-web/kanz">Catalog repository</a>
   </p>
 </div>
 
-Kanz brings open-source Android software into one searchable place. Browse apps by category, inspect their details and available releases, download them, and keep track of updates from a lightweight Android interface.
+---
 
-## Contents
+## About Kanz
 
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [Download and install](#download-and-install)
-- [Build from source](#build-from-source)
-- [Publishing a release](#publishing-a-release)
-- [Project structure](#project-structure)
-- [Security and app verification](#security-and-app-verification)
-- [License](#license)
-- [العربية](#العربية)
+Kanz is an open-source Android app store built to make discovering free and open-source software easier. Browse apps by category, search for what you need, review app details and releases, then download directly from a clean, lightweight interface.
+
+The catalog brings together apps from community-maintained sources such as **F-Droid, IzzyOnDroid, F-Droid Archive, Guardian Project, CalyxOS, microG, Molly, Bitwarden and KDE**, alongside supported project discovery.
 
 ## Features
 
-- **Discover and search:** browse the catalog, search by app name, and explore organized categories.
-- **App details:** review app information, source projects, release versions and available downloads.
-- **Download manager:** follow download progress and continue to Android's installation flow.
-- **Update tracking:** see available updates for installed apps; scheduled checks can download updates over Wi-Fi and notify you.
-- **Live catalog sync:** refresh the app catalog as new entries and releases are published.
-- **Favorites and lists:** save apps, create and share curated lists, and open shared Kanz links.
-- **Compare and revisit:** compare apps, view available screenshots and inspect older releases when listed.
-- **Backup and restore:** export and import your installed-app list.
-- **Your preferred interface:** Arabic, English and French translations, with light, dark and system-based appearance options.
+| Discover | Download |
+| --- | --- |
+| Browse apps by category and search by name. | Download apps and follow progress. |
+| View descriptions, source projects and release history. | Continue to Android's installation screen. |
+| Compare apps and explore available screenshots. | Review older releases when available. |
 
-Kanz uses community-maintained repositories and the companion Kanz catalog. Available sources include F-Droid, IzzyOnDroid, F-Droid Archive, Guardian Project, CalyxOS, microG, Molly, Bitwarden and KDE, alongside supported project discovery.
+| Stay up to date | Make it yours |
+| --- | --- |
+| Check installed apps for available updates. | Save apps to favorites and custom lists. |
+| Schedule update checks and Wi-Fi downloads. | Share lists and open Kanz links. |
+| Refresh the catalog as new apps are published. | Export and restore your installed-app list. |
+
+**A comfortable experience:** Kanz supports Arabic, English and French, with light, dark and system appearance modes.
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/home.jpg" alt="Kanz home screen" width="220"><br><strong>Home</strong></td>
-    <td align="center"><img src="docs/screenshots/categories.jpg" alt="Kanz app categories" width="220"><br><strong>Categories</strong></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/home-sync.jpg" alt="Kanz catalog synchronization" width="220"><br><strong>Catalog sync</strong></td>
-    <td align="center"><img src="docs/screenshots/downloads.jpg" alt="Kanz downloads" width="220"><br><strong>Downloads</strong></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="Kanz home screen" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/categories.jpg" alt="Browse app categories" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/home-sync.jpg" alt="Catalog synchronization" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/downloads.jpg" alt="Download manager" width="23%">
+</p>
 
 ## Download and install
 
-**Recommended: use the latest official GitHub release.**
+**Get the latest official version:**
 
-1. Open the [latest Kanz release](https://github.com/ibra8y3-web/kanz-app/releases/latest) or [download kanz.apk directly](https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk).
-2. Open the downloaded APK on your Android device.
-3. When Android asks, allow installation for the browser or file manager you used to open the APK.
-4. Review the Android installation prompt and complete the installation.
+<p align="center">
+  <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Latest%20Release-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest Kanz release">
+  </a>
+</p>
 
-You can also visit the [Kanz catalog website](https://ibra8y3-web.github.io/kanz/).
+1. Download the APK from the [latest release](https://github.com/ibra8y3-web/kanz-app/releases/latest), or [get it directly](https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk).
+2. Open the downloaded file on your Android device.
+3. When prompted, allow your browser or file manager to install apps.
+4. Review the installation prompt and finish installing Kanz.
 
-**Requirements:** Android 7.0 (API 24) or later and an internet connection for catalog browsing, downloads and synchronization.
+**Requirements:** Android 7.0 (API 24) or later. An internet connection is needed for catalog browsing, downloads and synchronization.
+
+You can also browse the [Kanz web catalog](https://ibra8y3-web.github.io/kanz/).
 
 ## Build from source
 
-The current Android build is maintained in <code>android/</code>. The build uses a custom shell script rather than a Gradle wrapper.
+The Android application and its custom build script are maintained in `android/`. The project currently uses a shell-based build process rather than a Gradle wrapper.
 
-### Toolchain
+### Requirements
 
 - JDK 17
-- Android SDK platform 34
+- Android SDK Platform 34
 - Android SDK Build-Tools 34.0.0
-- The local toolchain layout expected by <code>android/build.sh</code>:
+- The local toolchain layout expected by `android/build.sh`:
 
-~~~text
+```text
 android/
 ├── jdk-17.0.21.1+2/
 ├── sdk/
 │   ├── build-tools/34.0.0/
 │   └── platforms/android-34/android.jar
 └── build.sh
-~~~
+```
 
 ### Build
 
-~~~bash
+```bash
 git clone https://github.com/ibra8y3-web/kanz-app.git
 cd kanz-app/android
 
@@ -99,44 +104,44 @@ cd kanz-app/android
 export KS_PASS="YOUR_KEYSTORE_PASSWORD"
 
 bash build.sh
-~~~
+```
 
-The script produces <code>android/almasdar-store.apk</code>.
+The script produces `android/almasdar-store.apk`.
 
-**Signing key warning:** updates must be signed with the same keystore used for the installed app. Keep the original <code>android/ks.jks</code> and its password backed up securely. Do not publish either one. Creating a new keystore changes the signing identity and prevents the resulting APK from updating an installation signed with the previous key.
+> **Signing key:** Updates must use the same keystore as the installed app. Keep `android/ks.jks` and its password backed up securely. Never publish them. A different keystore creates a different signing identity, so Android will not install that APK as an update to an app signed with the original key.
 
 ## Publishing a release
 
-The release workflow is defined in [<code>.github/workflows/release.yml</code>](.github/workflows/release.yml). It runs when <code>release/kanz.apk</code> or <code>version.txt</code> changes on <code>main</code> or <code>master</code>, and can also be started manually.
+Automated releases are handled by [`.github/workflows/release.yml`](.github/workflows/release.yml). The workflow runs when `release/kanz.apk` or `version.txt` changes on `main` or `master`, and it can also be started manually.
 
-For a new release:
+To publish a new version:
 
-1. Update the Android version name and version code in <code>android/app/AndroidManifest.xml</code>.
-2. Set the matching version in <code>version.txt</code> (the first value is used as the release tag).
-3. Build and sign the APK with the project's existing release keystore.
-4. Replace <code>release/kanz.apk</code> with the new APK.
+1. Update the Android version name and version code in `android/app/AndroidManifest.xml`.
+2. Set the matching version in `version.txt`. Its first value is used as the release tag.
+3. Build and sign the APK using the existing release keystore.
+4. Replace `release/kanz.apk` with the new APK.
 5. Commit and push the APK and version metadata.
 
-GitHub Actions creates the corresponding <code>v&lt;version&gt;</code> release, or replaces the APK asset when that tag already exists. See the [release workflow](.github/workflows/release.yml) for the exact automation.
+GitHub Actions creates the matching `v<version>` release, or replaces the APK asset if that tag already exists.
 
 ## Project structure
 
-| Path | Purpose |
+| Path | Description |
 | --- | --- |
-| <code>android/</code> | Current Android application source, manifest and build script |
-| <code>release/kanz.apk</code> | APK artifact used by the release workflow |
-| <code>version.txt</code> | Release version and Android version-code metadata |
-| <code>docs/screenshots/</code> | Application screenshots used in this README |
-| <code>crawler/</code> and <code>config.json</code> | Companion catalog discovery and configuration sources |
-| <code>tests/</code> | Offline crawler test suite |
+| `android/` | Android application source, manifest and build script |
+| `release/kanz.apk` | APK artifact used by the release workflow |
+| `version.txt` | Release version and Android version-code metadata |
+| `docs/screenshots/` | Screenshots displayed in this README |
+| `crawler/` and `config.json` | Catalog discovery and configuration |
+| `tests/` | Offline crawler test suite |
 
-The catalog service and its published data are maintained separately in [ibra8y3-web/kanz](https://github.com/ibra8y3-web/kanz).
+The catalog service and its published data are maintained separately in the [Kanz catalog repository](https://github.com/ibra8y3-web/kanz).
 
-## Security and app verification
+## Security and trust
 
-Kanz helps you discover open-source apps, but an automated catalog is not a substitute for a security audit. Check the upstream project, its license, release notes and permissions before installing software. Android remains responsible for the final installation confirmation.
+Kanz helps you discover open-source apps, but **catalog checks are not a substitute for a security audit**. Before installing an app, review its upstream repository, license, release notes and requested permissions. Android will always show the final installation prompt.
 
-To report a security concern, follow the instructions in [SECURITY.md](SECURITY.md). Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+To report a security issue, read [SECURITY.md](SECURITY.md). For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
@@ -146,38 +151,68 @@ Kanz is distributed under the [MIT License](LICENSE).
 
 <div dir="rtl" align="right">
 
-## العربية
+## كنز · Kanz
 
-**كنز (Kanz)** متجر تطبيقات أندرويد مفتوح المصدر، يساعدك تكتشف التطبيقات الحرة، تبحث عنها، تتصفحها حسب الأقسام، وتحمل إصداراتها من مكان واحد.
+**كنز** متجر تطبيقات لأجهزة أندرويد، صُمّم ليسهّل عليك اكتشاف التطبيقات مفتوحة المصدر والوصول إليها من مكان واحد. ابحث عن التطبيقات، تصفّحها حسب الأقسام، اطّلع على تفاصيلها وإصداراتها، وحمّل ما تحتاجه من خلال واجهة بسيطة ومنظمة.
 
-### أهم المميزات
+يجمع الكتالوج تطبيقات من مصادر ومجتمعات مفتوحة المصدر، من بينها **F-Droid وIzzyOnDroid وGuardian Project وCalyxOS وmicroG وMolly وBitwarden وKDE**، إلى جانب اكتشاف مشروعات أخرى مدعومة.
 
-- البحث عن التطبيقات واستكشافها من خلال أقسام منظمة.
-- عرض تفاصيل التطبيقات ومشروعاتها ومصادرها والإصدارات المتاحة.
-- تنزيل ملفات APK ومتابعة تقدم التحميل.
-- متابعة تحديثات التطبيقات المثبتة واستقبال إشعارات بالتحديثات المتاحة.
-- مزامنة الكتالوج للوصول إلى التطبيقات والإصدارات الجديدة.
-- إضافة التطبيقات للمفضلة وإنشاء القوائم ومشاركتها.
-- مقارنة التطبيقات واستعراض الصور والإصدارات الأقدم المتاحة.
-- تصدير قائمة التطبيقات واستيرادها مرة أخرى.
-- واجهة متعددة اللغات: العربية والإنجليزية والفرنسية، مع الوضع الفاتح والداكن.
+### المميزات
 
-### التحميل
+- **اكتشاف التطبيقات:** البحث بالاسم وتصفح التطبيقات حسب الأقسام.
+- **تفاصيل واضحة:** الاطلاع على وصف التطبيق ومصدره وإصداراته المتاحة.
+- **إدارة التنزيلات:** تحميل التطبيقات ومتابعة تقدم التنزيل.
+- **متابعة التحديثات:** معرفة التحديثات المتاحة للتطبيقات المثبتة، مع إمكانية جدولة الفحص والتنزيل عبر Wi-Fi.
+- **المفضلة والقوائم:** حفظ التطبيقات وإنشاء قوائم مخصصة ومشاركتها.
+- **المقارنة والاستكشاف:** مقارنة التطبيقات وعرض الصور والإصدارات السابقة المتاحة.
+- **النسخ الاحتياطي:** تصدير قائمة التطبيقات المثبتة واستعادتها.
+- **واجهة تناسبك:** العربية والإنجليزية والفرنسية، مع الوضع الفاتح والداكن ووضع النظام.
 
-حمّل أحدث إصدار من [صفحة الإصدارات الرسمية](https://github.com/ibra8y3-web/kanz-app/releases/latest)، أو [حمّل ملف APK مباشرة](https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk).
+### لقطات من التطبيق
 
-يمكنك أيضًا تصفح [كتالوج كنز](https://ibra8y3-web.github.io/kanz/).
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="الشاشة الرئيسية" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/categories.jpg" alt="أقسام التطبيقات" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/home-sync.jpg" alt="مزامنة الكتالوج" width="23%">
+  &nbsp;
+  <img src="docs/screenshots/downloads.jpg" alt="التنزيلات" width="23%">
+</p>
 
-**متطلبات التشغيل:** أندرويد 7.0 أو أحدث، واتصال بالإنترنت لمزامنة الكتالوج وتنزيل التطبيقات.
+### التحميل والتثبيت
+
+<p align="center">
+  <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk">
+    <img src="https://img.shields.io/badge/تحميل_كنز-أحدث_إصدار-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="تحميل أحدث إصدار من كنز">
+  </a>
+</p>
+
+1. افتح [صفحة الإصدارات الرسمية](https://github.com/ibra8y3-web/kanz-app/releases/latest)، أو [حمّل ملف APK مباشرة](https://github.com/ibra8y3-web/kanz-app/releases/latest/download/kanz.apk).
+2. افتح الملف بعد اكتمال التنزيل.
+3. اسمح للمتصفح أو مدير الملفات بتثبيت التطبيقات عند ظهور طلب أندرويد.
+4. راجع شاشة التثبيت وأكمل العملية.
+
+**متطلبات التشغيل:** أندرويد 7.0 أو أحدث، واتصال بالإنترنت لتصفح الكتالوج وتنزيل التطبيقات ومزامنتها.
+
+يمكنك أيضًا زيارة [كتالوج كنز على الويب](https://ibra8y3-web.github.io/kanz/).
 
 ### البناء من المصدر
 
-تعليمات البناء الحالية موجودة في قسم [Build from source](#build-from-source). يعتمد مسار البناء على JDK 17 وAndroid SDK 34 وملف البناء <code>android/build.sh</code>.
+يعتمد مسار البناء الحالي على JDK 17 وAndroid SDK 34 وأدوات البناء 34.0.0، باستخدام السكربت `android/build.sh`.
 
-**تنبيه التوقيع:** احتفظ بمفتاح التوقيع الأصلي <code>android/ks.jks</code> وكلمة مروره. استخدام مفتاح جديد يمنع تثبيت التحديث فوق نسخة موقعة بالمفتاح القديم.
+للاطلاع على خطوات البناء كاملة، راجع قسم [Build from source](#build-from-source) أعلاه.
+
+**تنبيه بخصوص التوقيع:** يجب استخدام مفتاح التوقيع الأصلي `android/ks.jks` عند إصدار تحديث للتطبيق. احتفظ بنسخة آمنة من المفتاح وكلمة مروره، ولا ترفعهما إلى مستودع عام. استخدام مفتاح مختلف يمنع تثبيت التحديث فوق النسخة الموقعة بالمفتاح الأصلي.
+
+### الأمان والثقة
+
+وجود التطبيق في الكتالوج لا يعني أنه خضع لمراجعة أمنية يدوية. راجع مستودع المشروع الأصلي والترخيص وملاحظات الإصدار والصلاحيات المطلوبة قبل تثبيت أي تطبيق.
 
 ### المساهمة والترخيص
 
-نرحب بالمساهمات والبلاغات عبر ملفات [CONTRIBUTING](CONTRIBUTING.md) و[SECURITY](SECURITY.md). المشروع متاح وفق رخصة [MIT](LICENSE).
+نرحب بالمساهمات والاقتراحات والبلاغات. راجع [دليل المساهمة](CONTRIBUTING.md) و[سياسة الأمان](SECURITY.md).
+
+المشروع متاح بموجب [رخصة MIT](LICENSE).
 
 </div>
