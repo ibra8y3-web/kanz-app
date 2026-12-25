@@ -3,7 +3,7 @@
 
   <h1>Kanz · كنز</h1>
   <p><strong>Your home for discovering open-source Android apps.</strong></p>
-  <p>Explore trusted open-source projects, find the apps you need, and manage downloads and updates — all in one place.</p>
+  <p>Explore open-source projects, find the apps you need, and manage downloads and updates — all in one place.</p>
 
   <p>
     <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest"><img src="https://img.shields.io/github/v/release/ibra8y3-web/kanz-app?label=Latest%20release" alt="Latest release"></a>
