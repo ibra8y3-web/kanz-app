@@ -6,6 +6,8 @@
   <p>
     <a href="https://kanz-store.pages.dev/"><strong>Visit Kanz Store</strong></a>
     &nbsp;·&nbsp;
+    <a href="https://github.com/ibra8y3-web/kanz-app"><strong>Repository</strong></a>
+    &nbsp;·&nbsp;
     <a href="https://kanz-store.pages.dev/submit/"><strong>Submit an App</strong></a>
     &nbsp;·&nbsp;
     <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest"><strong>Download Android App</strong></a>
