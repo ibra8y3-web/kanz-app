@@ -52,14 +52,12 @@ The catalog brings together software from community-maintained sources, includin
 - **Multilingual interface:** Arabic, English, and French.
 - **Personalized appearance:** Light, dark, and system themes.
 
-## Screenshots
+## Kanz Store screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" alt="Kanz app home screen" width="31%">
+  <img src="docs/screenshots/store-submission.jpg" alt="Submit an open-source Android app to Kanz Store" width="48%">
   &nbsp;
-  <img src="docs/screenshots/categories.jpg" alt="Kanz app categories" width="31%">
-  &nbsp;
-  <img src="docs/screenshots/downloads.jpg" alt="Kanz download manager" width="31%">
+  <img src="docs/screenshots/store-home.jpg" alt="Kanz Store Android app catalog home screen" width="48%">
 </p>
 
 ## Download
