@@ -6,7 +6,7 @@
   <p>
     <a href="https://kanz-store.pages.dev/"><strong>Visit Kanz Store</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://kanz-store.pages.dev/"><strong>Submit an App</strong></a>
+    <a href="https://kanz-store.pages.dev/submit/"><strong>Submit an App</strong></a>
     &nbsp;·&nbsp;
     <a href="https://github.com/ibra8y3-web/kanz-app/releases/latest"><strong>Download Android App</strong></a>
   </p>
@@ -107,7 +107,7 @@ Repository availability and individual app versions can change over time. The ca
 The companion website provides a web-based way to explore the Kanz catalog and submit Android projects for consideration.
 
 - **Store website:** https://kanz-store.pages.dev/
-- **App submission:** https://kanz-store.pages.dev/
+- **Submit an app:** https://kanz-store.pages.dev/submit/
 - **Android source code:** https://github.com/ibra8y3-web/kanz-app
 
 Submitting an app does not guarantee publication. Submitted projects are checked against the catalog's eligibility and release requirements.
@@ -203,7 +203,7 @@ Contributions are welcome.
 
 - Report bugs and request features through [GitHub Issues](https://github.com/ibra8y3-web/kanz-app/issues).
 - Submit code changes through a [Pull Request](https://github.com/ibra8y3-web/kanz-app/pulls).
-- Suggest an Android app through the [Kanz Store website](https://kanz-store.pages.dev/).
+- Suggest an Android app through the [Kanz app submission page](https://kanz-store.pages.dev/submit/).
 
 Please keep changes focused and include clear reproduction steps for bug reports.
 
